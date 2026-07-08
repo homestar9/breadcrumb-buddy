@@ -19,3 +19,24 @@ modules/**
 
 # log files
 logs/**
+
+# Ignore everything under .agents by default
+.agents/**
+.claude/**
+
+# Keep the root folder and manifest
+!.agents/
+!.agents/manifest.json
+
+# Keep project-authored guidelines
+!.agents/guidelines/
+!.agents/guidelines/custom/
+!.agents/guidelines/custom/**
+!.agents/guidelines/overrides/
+!.agents/guidelines/overrides/**
+
+# Keep project-authored custom skills + overrides
+!.agents/skills-custom/
+!.agents/skills-custom/**
+!.agents/skills/overrides/
+!.agents/skills/overrides/**

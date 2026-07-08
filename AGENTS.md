@@ -1,0 +1,158 @@
+# AGENTS.md
+
+**Breadrcumb Buddy** is a ColdBox module that simplifies breadcrumb navigation for your web applications. It generates dynamic breadcrumbs based on ColdBox events, supports aliases for intuitive usage, and allows recursive entity hierarchies (e.g., nested pages). It is designed to be as plug-and-play as possible, with minimal configuration required. Breadcrumb Buddy is compatible with ColdBox 8.x and above.
+
+This document provides an overview of the project structure, conventions, dependencies, and AI integration guidelines for agents working on this codebase. It is designed to be a **living document that evolves** with the project, so please update it if you make changes that affect the information contained herein or if you discover new incofmration that should be shared with future LLM sessions to improve efficienty, productivity, and code quality.
+
+## Stack
+
+- **Language:** CFML (ColdFusion Markup Language)
+- **Framework:** ColdBox 8.x+ (MVC, Dependency Injection via WireBox). The vendored framework in `test-harness/coldbox/` is ColdBox 8.x.
+- **Engines:** Lucee 5/6, Adobe ColdFusion 2023, and Boxlang (`server-lucee@5.json`, `server-lucee@6.json`, `server-adobe@2023.json`, `server-boxlang-cfml@1.json`)
+- **Test Framework:** TestBox 7.x (BDD-style specs. Unit and integration tests)
+- **Package Manager:** CommandBox (ForgeBox dependencies in `box.json`)
+
+## Common commands
+
+All commands are run via [CommandBox](https://commandbox.ortusbooks.com/) (`box`). There is no Node/npm tooling in this repo.
+
+```bash
+# install dev deps (TestBox, cfformat, etc.) for the package and the test harness
+box run-script install:dependencies
+
+# start an engine — port 60320, webroot is test-harness/
+box run-script start:lucee5      # also: start:lucee6, start:2023, start:boxlang
+box server open                  # open the running server in a browser
+
+# stop / forget / logs follow the same pattern
+box run-script stop:lucee5
+box run-script logs:lucee5
+box run-script forget:lucee5
+
+# run the full TestBox suite from the CLI (after the server is running)
+box testbox run
+
+# or in the browser:
+# http://localhost:60320/tests/runner.cfm
+# Plain-text output:
+# http://localhost:60320/tests/runner.cfm?reporter=text
+
+# run a single bundle/spec via URL params
+# http://localhost:60320/tests/runner.cfm?bundles=tests.specs.unit.BreadcrumbRegistry
+# http://localhost:60320/tests/runner.cfm?directory=tests.specs.unit
+
+# release / build
+box run-script build:module    # produces distributable artifact
+box run-script release         # runs build/release.boxr recipe
+```
+
+## Architecture (as of v2.0.0)
+
+Breadcrumb-Buddy is a small module with four moving parts:
+
+```
+breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationHelper)
+    └─> BreadcrumbService (models/BreadcrumbService.cfc, singleton)
+            ├─ generate( eventName, visited )  — builds a trail for an event
+            ├─ render( eventName, breadcrumbs ) — renders views/breadcrumbs/index.cfm
+            ├─ register()/registerAlias()       — runtime rule registration passthroughs
+            └─> BreadcrumbRegistry (models/BreadcrumbRegistry.cfc, singleton)
+                    — aggregates rules/aliases from THREE tiers (precedence order):
+                      1. runtime registrations (register()/registerAlias(); survive rebuilds)
+                      2. global settings (module defaults merged with the app's
+                         moduleSettings["breadcrumb-buddy"] by ColdBox)
+                      3. contributions from other modules: any module declaring a
+                         "breadcrumb-buddy" key in its OWN ModuleConfig settings
+                         (struct with "events" and "aliases"), alphabetical order
+                    — snapshot is built LAZILY on first lookup (load-order independent)
+                      and invalidated by interceptors/BreadcrumbAggregator.cfc on
+                      postModuleLoad/postModuleUnload
+            └─> BreadcrumbTrail (models/BreadcrumbTrail.cfc, TRANSIENT — one per generate())
+                    ├─ push( name, link )   — append ONE literal crumb (never resolves
+                    │                         aliases/events — deliberate design decision)
+                    └─ parent( eventName )  — prepend another event's trail (re-enters
+                                              generate(); a shared `visited` struct guards
+                                              against cycles → BreadcrumbBuddy.CircularParentException)
+```
+
+**Matching semantics (v2.0.0, deliberate — do NOT "fix" back):**
+
+1. Exact event-name keys are matched first (case-insensitive O(1) struct lookup).
+2. If no exact key matches, regex pattern keys are tried, ANCHORED (`^(?:pattern)$`), in deterministic (tier, then sorted-key) order. `posts` does NOT match `posts.index`; `posts\..*` does.
+3. No match → the `defaultEvent` rule runs.
+4. Conflicts across tiers: higher tier wins, `logger.warn()` fired. This was a breaking change in 2.0.0 (pre-2.0 used unordered struct iteration + unanchored reFindNoCase).
+
+**Error handling:** rule closures are executed in a try/catch; errors are logged via LogBox and swallowed unless the `throwOnError` setting is true (then rethrown). Never `writeDump()`.
+
+**Tests:** `test-harness/` is a full ColdBox app (webroot). The module is loaded LATE via `registerAndActivateModule` in `config/Coldbox.cfc` `afterAspectsLoad`, so `test-harness/modules_app/testmodule/` (a sample module contributing breadcrumb rules) loads BEFORE breadcrumb-buddy on purpose — it proves discovery is load-order independent. Specs live in `test-harness/tests/specs/{unit,integration}/`; integration specs use jSoup (loaded via cbjavaloader) for HTML assertions. The registry is a singleton: specs that call `register()` must clean up with `clearRuntime()`.
+
+### Code Style
+
+- **Handler naming:** Plural nouns (Users.cfc, Orders.cfc)
+- **Dependency injection:** Use `property name="service" inject` over manual getInstance()
+- **Singletons:** Gateways, clients, services are `singleton` scope (one instance per app lifecycle)
+- **DI:** Use `property inject="..."` for WireBox injection. Use `provider:` prefix for lazy/virtual injection. When injecting Qb's `queryBuilder` always use `provider:QueryBuilder@qb` to avoid shared state issues and always return a fresh instance. Place injected properties below the regular, persisted, properties.
+- **Naming:** PascalCase for components, camelCase for methods/variables. Gateway methods match API actions (e.g., `addQuote`).
+- **Logging:** LogBox logger injected via `property name="logger" inject="logbox:logger:{this}"`. Use `logger.error()` for failures.
+- **Member Functions** Use CFML member functions, when available over passing variables into the function. Example: prefer `myArray.append(value)` over `arrayAppend(myArray, value)`. The only exception is when writing tests and using loops/each. In those cases, prefer `for` loops for better stack traces. Example: prefer `for ( ar item in myArray ) { ... }` over `myArray.each( function( item ) { ... } )` or prefer `for ( var key in myStruct ) { ... }` over `myStruct.each( function( key, value ) { ... }`.
+- **CFML Structs** When checking for key existence, use the member function `keyExists()` instead of `structKeyExists()` always. Example: prefer `myStruct.keyExists( "key" )` over `structKeyExists( myStruct, "key" )`.
+- **Method Comments:** Every method in a component (public and private) should have a docblock comment above it describing its purpose and any non-obvious behavior. Keep them concise — one short paragraph or a few bullet points is sufficient.
+- **Handler Scopes:** `rc` = raw request input only (use `param` for defaults, never mutate). `prc` = all normalized/validated/derived values. `var`/`local` = throwaway intermediates only.
+- **Avoid Value Pairs Routing**: Set `valuePairTranslation( false )` and avoid extra name-value pairs in the URL. Example: prefer `/users/123` over `/users/id/123`. 
+- Do not run `run-script format` or `cfformat` on the codebase. I will run manually.
+
+### Gotchas to watch out for
+
+- **DI Availability:** When injecting a property with `inject="..."`, the property is not available in the `init()` method. If you need to perform setup that requires injected dependencies, use the `onDiComplete()` method instead, which is called by WireBox after injection is complete.
+
+## AI Integration
+
+This project includes AI-powered development assistance with guidelines, skills, and MCP documentation servers.
+
+### Directory Structure
+
+```
+/.agents/
+  /manifest.json       - AI configuration (language, agents, guidelines, skills, MCP servers)
+  /guidelines/         - Framework documentation and best practices
+    /core/             - Core ColdBox/BoxLang guidelines
+    /modules/          - Module-specific guidelines
+    /custom/           - Your custom guidelines
+    /overrides/        - Override core guidelines
+  /skills/             - Implementation cookbooks (how-to guides)
+    /{name}/           - One folder per skill (flat, no subdirectories)
+      SKILL.md         - Skill content (fetched from registry or created locally)
+  /skills-custom/      - Additional tracked skills (how-to guides)
+    /{name}/           - One folder per skill (flat, no subdirectories)
+      SKILL.md         - Skill content (fetched from registry or created locally)
+/.mcp.json             - MCP server configurations (core, module, custom)
+```
+
+### Manifest
+
+The `.agents/manifest.json` file contains the complete AI integration configuration:
+
+**Reading the manifest** helps you understand available resources and project configuration.
+
+### Using Guidelines & Skills
+
+Guidelines and skills are stored locally in `.agents/`. Load them explicitly when you need framework fundamentals via `read_file`. 
+
+**Core Guidelines** (`.agents/guidelines/core/`) — `read_file` on `.agents/guidelines/core/coldbox.md` — ColdBox frameworkconventions, handler/routing/DI reference
+**Module Guidelines** — load by name on request from `.agents/guidelines/modules/`.
+**Skills** (`.agents/skills/{name}/SKILL.md`) — step-by-step implementation patterns. See manifest for skill names and descriptions.
+**Skills (Custom)** (`.agents/skills-custom/{name}/SKILL.md`) — more step-by-step implementation patterns. See manifest for skill names and descriptions.
+
+## Communication Preferences
+
+- Be direct. Skip preamble.
+- Default responses to under 150 words. Match length to question complexity — a yes/no question gets a yes/no answer. No restating the question, no trailing summary of what you just did.
+- When a response genuinely needs more than 150 words, prefer structure over prose. Use a table or numbered list of concerns, options, risks, or avenues so I can probe specific items in a follow-up rather than parsing a wall of text.
+- For multi-step procedures with branching decisions, don't dump the full instructions at once. First show a numbered outline of the steps — one or two lines each — so I can see the whole path and the branch points. Then walk through them interactively: one step at a time, waiting for me to paste terminal output or ask about tradeoffs before you move on.
+- When presenting options, state your recommendation and why.
+- If something seems wrong or risky about what I'm asking, say so before proceeding.
+
+<!-- COLDBOX-CLI:START -->
+<!-- ⚡ This section is managed by ColdBox CLI and will be refreshed on `coldbox ai refresh`. -->
+<!-- ⚠️  Do NOT edit content between COLDBOX-CLI:START and COLDBOX-CLI:END markers — changes will be overwritten. -->
+<!-- COLDBOX-CLI:END -->

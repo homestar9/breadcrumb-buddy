@@ -13,7 +13,7 @@
         },
         "webroot":"test-harness",
         "aliases":{
-            "/moduleroot/Breadcrumb-Buddy":"../"
+            "/moduleroot/breadcrumb-buddy":"../"
         }
     },
     "openBrowser":"false",

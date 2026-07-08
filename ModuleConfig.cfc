@@ -10,7 +10,7 @@ component {
 	this.author 			= "Angry Sam Productions, Inc.";
 	this.webURL 			= "https://www.angrysam.com";
 	this.description 		= "Handles breadcrumb navigation for ColdBox apps";
-	this.version 			= "1.0.0";
+	this.version 			= "2.0.0";
 
 	// Model Namespace
 	this.modelNamespace		= "breadcrumb-buddy";
@@ -35,6 +35,9 @@ component {
             "viewModule" = "breadcrumb-buddy",
             // if no matching rule found, default to this event
             "defaultEvent": "main.index",
+            // when true, errors thrown inside breadcrumb rules are rethrown after logging;
+            // when false (default), they are logged and the page keeps rendering
+            "throwOnError": false,
             // Event-Based breadcrumb rules
             "events" = {
                 "main.index": function( trail, event, rc, prc ) {
@@ -46,6 +49,11 @@ component {
                 "home" = "main.index"
             }
 		};
+
+		// Keeps the breadcrumb registry in sync when modules load/unload
+		interceptors = [
+			{ class = "breadcrumb-buddy.interceptors.BreadcrumbAggregator" }
+		];
 	}
 
 	/**
