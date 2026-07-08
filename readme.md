@@ -1,4 +1,4 @@
-# Breadcrumb-Buddy (Public BETA)
+# Breadcrumb-Buddy
 
 <img src="https://github.com/homestar9/breadcrumb-buddy/blob/master/breadcrumb-buddy.svg?raw=true" width="300" alt="Breadcrumb-Buddy Logo" />
 
@@ -8,17 +8,18 @@ This module was inspired from the very well thought out [Laravel-Breadcrumbs](ht
 
 ## Requirements
 
-- **ColdBox**: 7.0+
-- **CFML Engines**: 
-    - ACF 2021+
-    - Lucee 5.3+
-    - Boxlang 1.0.0+
+- **ColdBox**: 8.0+
+- **CFML Engines**:
+  - ACF 2023+
+  - Lucee 5.3+
+  - Boxlang 1.0.0+
 
 ## Features
 
-- **Event-Based Rules**: Define breadcrumbs using ColdBox event patterns (e.g., `main.index`, `posts.show`).
+- **Event-Based Rules**: Define breadcrumbs using ColdBox event names (e.g., `main.index`, `posts.show`) or regex patterns.
 - **Aliases**: Use friendly names for parents like `trail.parent("home")` instead of `main.index`.
 - **Recursive Hierarchies**: Supports dynamic page hierarchies (e.g., `Home > Category > Subcategory > Page`).
+- **Module Friendly**: Other modules can ship their own breadcrumb rules, and your app always has the final say.
 - **Plug-and-Play**: Minimal configuration, easy to override.
 - **Mixin Convenience**: Easy access in your handlers, layouts, or views simply by calling `breadcrumbs()`
 - **100% Gluten-Free**: No dependencies, no bloat. 💪
@@ -63,8 +64,10 @@ This adds the module to your ColdBox app under `modules/breadcrumb-buddy`, by co
 
 - **view**: Template for rendering breadcrumbs (default: `breadcrumbs/index`).
 - **viewModule**: Module hosting the view (default: `breadcrumb-buddy`).
-- **events**: Struct of event patterns to breadcrumb rules (closures).
-- **aliases**: Map of shorthand names to event patterns that can be used when making `parent()` calls. (e.g., `home: main.index`).
+- **defaultEvent**: The rule to fall back to when no rule matches the current event (default: `main.index`). Set it to `""` to disable the fallback.
+- **throwOnError**: When `true`, an error inside one of your rules is rethrown so you see it right away. When `false` (the default), the error is logged and the page keeps rendering. Tip: turn this on in development.
+- **events**: Struct of event names (or regex patterns) to breadcrumb rules (closures).
+- **aliases**: Map of shorthand names to event names that can be used when making `parent()` calls. (e.g., `home: main.index`).
 
 ### Default Configuration
 
@@ -76,6 +79,8 @@ settings = {
     "viewModule" = "breadcrumb-buddy",
     // if no matching rule found, default to this event
     "defaultEvent": "main.index",
+    // log rule errors and keep rendering (true rethrows after logging)
+    "throwOnError": false,
     // Event-Based breadcrumb rules
     "events" = {
         "main.index": function( trail, event, rc, prc ) {
@@ -103,6 +108,8 @@ moduleSettings = {
         "viewModule" = "breadcrumb-buddy",
         // if no matching rule found, default to this event
         "defaultEvent": "main.index",
+        // log rule errors and keep rendering (true rethrows after logging)
+        "throwOnError": false,
         // Event-Based breadcrumb rules
         "events" = {
             "main.index": function( trail, event, rc, prc ) {
@@ -132,7 +139,8 @@ moduleSettings = {
 
 ### Defining Rules
 
-Rules are closures in `settings.events`, keyed by event patterns (regex). Each closure receives:
+Rules are closures in `settings.events`, keyed by event names (or regex patterns). Each closure receives:
+
 - `trail`: `BreadcrumbTrail` instance to build crumbs.
 - `event`: ColdBox event object.
 - `rc`: Request collection
@@ -157,6 +165,28 @@ Example rule:
 }
 ```
 
+### How Rules Are Matched
+
+Most of the time, the key is simply your event name. When breadcrumbs are generated for `posts.show`, Breadcrumb-Buddy looks for a rule with the key `posts.show`. That's it.
+
+Want one rule to cover several events? Use a regex pattern as the key:
+
+```cfc
+"events" = {
+    // one rule for admin:reports.daily, admin:reports.monthly, etc.
+    "admin:reports\..*" = function( trail, event, rc, prc ) {
+        trail.parent( "home" )
+            .push( "Reports", event.buildLink( "admin/reports" ) );
+    }
+}
+```
+
+A few simple guarantees:
+
+1. **Exact keys always win over regex patterns.** If you have both `posts.show` and `posts\..*`, the event `posts.show` uses the exact rule.
+2. **Patterns match the whole event name.** The pattern `posts\..*` matches `posts.show`, but the key `posts` will NOT match `posts.show`. If you want "everything under posts", write `posts\..*`.
+3. **If nothing matches**, the `defaultEvent` rule runs (by default, your `main.index` rule).
+
 ### Using Aliases
 
 Aliases let you use friendly names:
@@ -174,20 +204,81 @@ Define in `settings.aliases`:
 }
 ```
 
-**Note** You cannot use aliases when calling `trail.push()`. For details, see the Future Roadmap section below.
+**Note**: Aliases work with `trail.parent()`, not `trail.push()`. This is by design: `push()` always adds exactly one literal crumb, so a crumb whose name happens to match an alias (like "Home" and `home`) can never surprise you. When you want to build on another event's crumbs, use `parent()`.
 
 ### Trail Object Methods
 
 Each rule closure receives a `trail` object with methods to build breadcrumbs:
 
 - **trail.push( name, link )**:
-  - Adds a crumb or rule-based crumbs.
+  - Adds exactly one literal crumb. Never resolves aliases or events — what you push is what you get.
   - `name`: Text (e.g., "Home Page").
   - `link`: Optional URL.
 
 - **trail.parent( eventName )**:
   - Prepends crumbs from another event (e.g., `parent("posts.index")`).
   - You may use aliases here (e.g., `parent("home")`).
+  - Don't worry about accidentally creating a loop (A parents B, B parents A). Breadcrumb-Buddy detects it, logs it, and keeps your page rendering.
+
+## Adding Breadcrumbs from Your Own Module
+
+Building your own ColdBox module (a CMS, an admin panel, a blog module)? Your module can ship its own breadcrumb rules. Just add a `breadcrumb-buddy` key to your module's settings in its `ModuleConfig.cfc`:
+
+```cfc
+// mymodule/ModuleConfig.cfc
+function configure(){
+    settings = {
+        // ... your module's own settings ...
+
+        // Breadcrumb rules this module contributes
+        "breadcrumb-buddy" = {
+            "events" = {
+                // module events are named "moduleName:handler.action"
+                "mymodule:dashboard.index" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Dashboard", event.buildLink( "mymodule/dashboard" ) );
+                }
+            },
+            "aliases" = {
+                "dashboard" = "mymodule:dashboard.index"
+            }
+        }
+    };
+}
+```
+
+Breadcrumb-Buddy finds these automatically. No extra wiring needed, and it doesn't matter which module loads first.
+
+Good to know:
+
+- **Your app always wins.** If the app's own config defines the same event key as a module, the app's rule is used (and the conflict is logged so you can spot it).
+- Module rules can use the app's aliases (like `parent( "home" )`), and the app can use aliases contributed by modules.
+- Module events already include the module name (`mymodule:dashboard.index`), so your keys won't clash with other modules.
+
+### Registering Rules at Runtime
+
+Sometimes config isn't enough — maybe your module builds its rules from a database. You can register rules from code anywhere you can reach the service (handlers, `onDIComplete`, interceptors):
+
+```cfc
+breadcrumbs().register( "mymodule:pages.view", function( trail, event, rc, prc ) {
+    trail.parent( "home" ).push( "Pages", event.buildLink( "mymodule/pages" ) );
+} );
+
+breadcrumbs().registerAlias( "pages", "mymodule:pages.view" );
+```
+
+Runtime registrations win over everything else, and registering the same event again simply replaces the old rule.
+
+### One-Off Breadcrumbs (No Rules at All)
+
+Need full control for a single page? Skip the rules and pass the crumbs straight to `render()`:
+
+```cfc
+#breadcrumbs().render( breadcrumbs = [
+    { "name": "Home", "link": event.buildLink( "" ) },
+    { "name": "Something Special", "link": "" }
+] )#
+```
 
 ## Rule Examples
 
@@ -345,9 +436,9 @@ Check out the sample application in the `test-harness` folder.
 
 ## Roadmap
 
-- Add support for `trail.push()` to accept aliases (e.g., `trail.push( "home" )`).
-- Boxlang support 🤞
-- More flexible error handling when configuration issues arise (e.g., bad rules, etc.).
+- Optional URL-segment fallback crumbs for pages without rules.
+
+**Won't do**: `trail.push()` accepting aliases. Since alias lookups are case-insensitive and aliases usually mirror crumb names (`home` / "Home"), an alias-aware `push()` could silently expand a literal crumb into a whole trail. `push()` stays literal; use `trail.parent()` (which accepts aliases) to build on another event's crumbs.
 
 ## Contributing
 
@@ -359,7 +450,17 @@ This module was created by [Angry Sam Productions](https://www.angrysam.com), a 
 
 ## Running Tests
 
-To run the tests, simply run the following command from the root of the project in Commandbox:
-`start server-lucee@5.json` (or whichever server JSON you want to use)
-`server open` (to open the server in your browser)
-navigate to `/tests/runner.cfm` in your browser.
+From the root of the project in CommandBox:
+
+```bash
+# install the test harness dependencies (first time only)
+box run-script install:dependencies
+
+# start a test server (or start:lucee6, start:2023, start:boxlang)
+box run-script start:lucee5
+
+# run the full test suite from the command line
+box testbox run
+```
+
+You can also open `http://localhost:60320/tests/runner.cfm` in your browser to run the suite there.
