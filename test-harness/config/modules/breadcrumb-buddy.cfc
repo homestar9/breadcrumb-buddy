@@ -6,6 +6,10 @@ component {
             "view" = "breadcrumbs/index",
             // Override view module if desired
             "viewModule" = "breadcrumb-buddy",
+            // if no matching rule found, default to this event
+            "defaultEvent" = "main.index",
+            // log rule errors and keep rendering (true rethrows after logging)
+            "throwOnError" = false,
             // Event-Based breadcrumb rules
             "events" = {
                 // Home
@@ -104,6 +108,44 @@ component {
                 // Errors
                 "errors.onMissingPage" = function( trail, event, rc, prc ) {
                     trail.parent( "home" );
+                },
+
+                // ------------------------------------------------------------------
+                // Test fixtures below: exercise matching semantics and error handling
+                // ------------------------------------------------------------------
+
+                // Regex rule (anchored at match time): matches legal.privacy, legal.terms, etc.
+                "legal\..*" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Legal", event.buildLink( "legal" ) );
+                },
+
+                // Regex rule proving EXACT keys beat regex: products.show/products.index
+                // above must win over this pattern.
+                "products\..*" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Products (regex)", event.buildLink( "products" ) );
+                },
+
+                // Same pattern as the testmodule contribution: the app config must win.
+                "testmodule:reports\..*" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Global Reports", event.buildLink( "testmodule/reports" ) );
+                },
+
+                // Rule that always fails: exercises logging + throwOnError behavior
+                "boom.index" = function( trail, event, rc, prc ) {
+                    throw( type = "Boom", message = "This breadcrumb rule always fails" );
+                },
+
+                // Mutually recursive rules: exercise the circular parent guard
+                "cycles.a" = function( trail, event, rc, prc ) {
+                    trail.parent( "cycles.b" )
+                        .push( "Cycle A" );
+                },
+                "cycles.b" = function( trail, event, rc, prc ) {
+                    trail.parent( "cycles.a" )
+                        .push( "Cycle B" );
                 }
             },
             "aliases": {
