@@ -5,7 +5,7 @@
     "private":true,
     "description":"",
     "dependencies":{
-        "coldbox":"^7.3.0"
+        "coldbox":"^8"
     },
     "devDependencies":{
         "testbox":"*",
@@ -17,6 +17,6 @@
         "cbjavaloader":"modules/cbjavaloader/"
     },
     "testbox":{
-        "runner":"http://localhost:60299/tests/runner.cfm"
+        "runner":"http://localhost:60320/tests/runner.cfm"
     }
 }
