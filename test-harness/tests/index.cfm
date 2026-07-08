@@ -26,7 +26,7 @@
 <!--- Run Tests Action?--->
 <cfif structKeyExists( url, "action")>
 	<cfif directoryExists( expandPath( rootMapping & url.path ) )>
-		<cfoutput>#testbox.init( directory=rootMapping & url.path ).run()#</cfoutput>
+		<cfoutput>#testbox.init( directory=rootMapping & url.path, bundlesPattern="*.cfc|*.bx" ).run()#</cfoutput>
 	<cfelse>
 		<cfoutput><h2>Invalid incoming directory: #rootMapping & url.path#</h2></cfoutput>
 	</cfif>

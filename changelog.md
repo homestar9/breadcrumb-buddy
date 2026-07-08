@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] => 2026-07-08
+
+* Fix the bundles test pattern in the testbox browser.
+
 ## [2.0.0] => 2026-07-02
 
 ### BREAKING
