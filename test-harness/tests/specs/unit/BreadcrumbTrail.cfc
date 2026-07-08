@@ -57,7 +57,31 @@ component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
                 expect( trail[ 2 ].name ).toBe( "Products" );
                 expect( trail[ 3 ].name ).toBe( product.name );
             } );
-            
+
+            it( "tracks visited events through parent chains", function() {
+
+                var context = controller.getRequestService().getContext();
+                var product = { id: 1, slug: "test", name: "Test Product" };
+                context.setPrivateValue( "product", product );
+
+                model.parent( "products.show" );
+
+                // products.show parented products.index which parented home (main.index)
+                var visited = model.getVisited();
+                expect( visited.keyExists( "products.show" ) ).toBeTrue();
+                expect( visited.keyExists( "products.index" ) ).toBeTrue();
+                expect( visited.keyExists( "main.index" ) ).toBeTrue();
+            } );
+
+            it( "throws when a parent chain revisits an event", function() {
+
+                model.setVisited( { "products.index": true } );
+
+                expect( function() {
+                    model.parent( "products.index" );
+                } ).toThrow( "BreadcrumbBuddy.CircularParentException" );
+            } );
+
 
 		} );
 	}
