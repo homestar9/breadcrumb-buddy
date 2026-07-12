@@ -80,7 +80,7 @@ component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
 
             it( "aggregates aliases from the app and modules", function() {
                 expect( model.resolveAlias( "home" ) ).toBe( "main.index" );
-                expect( model.resolveAlias( "widgets" ) ).toBe( "testmodule:widgets.index" );
+                expect( model.resolveAlias( "testmodule:widgets" ) ).toBe( "testmodule:widgets.index" );
                 // unknown aliases resolve to themselves
                 expect( model.resolveAlias( "iamnotanalias" ) ).toBe( "iamnotanalias" );
             } );

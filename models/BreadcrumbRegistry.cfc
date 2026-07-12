@@ -10,6 +10,13 @@ component
     // The conventional settings key contributing modules declare in their ModuleConfig
     variables.CONTRIBUTION_KEY = "breadcrumb-buddy";
 
+    // The settings a module may scope to itself. Everything else in a contribution is app-scoped
+    // and gets warned about (see validateContribution).
+    variables.SCOPED_SETTINGS = [ "view", "viewModule", "defaultEvent" ];
+
+    // Everything a module contribution is allowed to declare
+    variables.CONTRIBUTION_KEYS = [ "events", "aliases", "view", "viewModule", "defaultEvent" ];
+
     /**
      * init
      * Sets up empty registry state. The snapshot is built lazily on first lookup
@@ -20,7 +27,13 @@ component
         variables.runtimeEvents = {};
         variables.runtimeAliases = {};
         // aggregated lookup snapshot; rebuilt whenever dirty
-        variables.snapshot = { "exactRules": {}, "regexRules": [], "aliases": {} };
+        variables.snapshot = {
+            "exactRules": {},
+            "regexRules": [],
+            "aliases": {},
+            // per-module scoped settings, keyed by module name (see getModuleSettings)
+            "moduleSettings": {}
+        };
         variables.dirty = true;
         return this;
     }
@@ -67,15 +80,63 @@ component
     }
 
     /**
-     * getDefaultRule
-     * Returns the rule entry for the configured `defaultEvent`, or an empty
-     * struct when no default is configured or no rule matches it.
+     * getModuleSettings
+     * Resolves the settings that apply to ONE event: `view`, `viewModule` and
+     * `defaultEvent`.
+     *
+     * The owning module is the `module:` prefix of the event name (`caffeinecms:pages.index`
+     * belongs to `caffeinecms`; `main.index` belongs to the app). Resolution runs
+     * lowest to highest:
+     *
+     *   1. the app's global settings
+     *   2. what that module contributed for itself
+     *   3. the app's per-module override, `settings.modules[ moduleName ]`
+     *
+     * So a module only ever changes things for its OWN events, and the app always
+     * gets the last word. An event with no module prefix, or one whose module
+     * contributed nothing, simply gets the app's global settings.
+     *
+     * @eventName (string) The resolved event name whose settings we want
      */
-    function getDefaultRule() {
-        if ( !len( variables.settings.defaultEvent ) ) {
+    struct function getModuleSettings( required string eventName ) {
+        ensureBuilt();
+
+        // Tier 1: the app's globals are always the starting point
+        var resolved = {
+            "view": variables.settings.view,
+            "viewModule": variables.settings.viewModule,
+            "defaultEvent": variables.settings.defaultEvent
+        };
+
+        var moduleName = moduleOf( arguments.eventName );
+
+        // Tiers 2 + 3 were already merged into the snapshot at build time
+        if ( len( moduleName ) && variables.snapshot.moduleSettings.keyExists( moduleName ) ) {
+            resolved.append( variables.snapshot.moduleSettings[ moduleName ], true );
+        }
+
+        return resolved;
+    }
+
+    /**
+     * getDefaultRule
+     * Returns the rule entry for the `defaultEvent` that applies to this event, or
+     * an empty struct when no default is configured or no rule matches it.
+     *
+     * Passing the event name lets a module supply its own fallback for its own
+     * screens (an unmapped `caffeinecms:*` event can land on the CMS dashboard
+     * crumb) without changing what an unmapped APP event falls back to. Called with
+     * no argument it uses the app's global `defaultEvent`, exactly as before.
+     *
+     * @eventName (string) The resolved event name we failed to find a rule for
+     */
+    function getDefaultRule( string eventName = "" ) {
+        var defaultEvent = getModuleSettings( arguments.eventName ).defaultEvent;
+
+        if ( !len( defaultEvent ) ) {
             return {};
         }
-        return findRule( variables.settings.defaultEvent );
+        return findRule( defaultEvent );
     }
 
     /**
@@ -170,9 +231,13 @@ component
      * Precedence (first wins): runtime registrations, then the global module
      * settings (app config merged over module defaults), then contributions from
      * other modules in alphabetical order. Conflicts are logged and skipped.
+     *
+     * A contributing module's own settings (view/viewModule/defaultEvent) are captured
+     * here too, keyed by module name, with the app's `modules` overrides merged over the
+     * top. Those are NOT rules -- they are read per-event by getModuleSettings().
      */
     private function build() {
-        var snapshot = { "exactRules": {}, "regexRules": [], "aliases": {} };
+        var snapshot = { "exactRules": {}, "regexRules": [], "aliases": {}, "moduleSettings": {} };
         // tracks regex patterns already claimed, for cross-tier conflict detection
         var seenPatterns = {};
 
@@ -205,6 +270,9 @@ component
             }
 
             var contribution = moduleConfig.settings[ variables.CONTRIBUTION_KEY ];
+
+            validateContribution( moduleName, contribution );
+
             addTier(
                 snapshot,
                 seenPatterns,
@@ -212,11 +280,103 @@ component
                 contribution.keyExists( "aliases" ) ? contribution.aliases : {},
                 moduleName
             );
+
+            // What this module asked for, for its own events only. A module that names a `view`
+            // but no `viewModule` means a view inside ITSELF -- that is the only thing it could
+            // sensibly mean -- so default it rather than making every module repeat its own name.
+            var scoped = scopedSettings( contribution );
+            if ( scoped.keyExists( "view" ) && !scoped.keyExists( "viewModule" ) ) {
+                scoped[ "viewModule" ] = moduleName;
+            }
+            snapshot.moduleSettings[ moduleName ] = scoped;
+        }
+
+        // The app's per-module overrides beat what the module asked for, key by key. This runs
+        // over its own key list, not the contributors', so the app can also configure a module
+        // that contributed nothing at all.
+        var hostOverrides = variables.settings.keyExists( "modules" ) && isStruct( variables.settings.modules )
+            ? variables.settings.modules
+            : {};
+
+        for ( var moduleName in hostOverrides ) {
+            if ( !isStruct( hostOverrides[ moduleName ] ) ) {
+                continue;
+            }
+            if ( !snapshot.moduleSettings.keyExists( moduleName ) ) {
+                snapshot.moduleSettings[ moduleName ] = {};
+            }
+            snapshot.moduleSettings[ moduleName ].append( scopedSettings( hostOverrides[ moduleName ] ), true );
         }
 
         // atomic swap
         variables.snapshot = snapshot;
         variables.dirty = false;
+    }
+
+    /**
+     * scopedSettings
+     * Picks the settings a module is allowed to scope to itself (`view`, `viewModule`,
+     * `defaultEvent`) out of a contribution or an app override. Keys that are absent are
+     * left absent rather than blanked, so "not set" stays distinguishable from "set to
+     * empty" -- an empty `viewModule` legitimately means "a view in the app, not a module".
+     *
+     * @source (struct) A module contribution, or one entry of the app's `modules` override map
+     */
+    private struct function scopedSettings( required struct source ) {
+        var scoped = {};
+
+        for ( var key in variables.SCOPED_SETTINGS ) {
+            if ( arguments.source.keyExists( key ) ) {
+                scoped[ key ] = arguments.source[ key ];
+            }
+        }
+
+        return scoped;
+    }
+
+    /**
+     * validateContribution
+     * Warns about keys a module contribution declares but breadcrumb-buddy will not act on.
+     * Nothing is thrown and nothing is dropped: a bad key is simply ignored, exactly as
+     * before, but now it says so instead of failing silently.
+     *
+     * The two app-scoped keys get their own message because reaching for them is a signal
+     * the module wants something it should be asking the app for.
+     *
+     * @moduleName (string) The contributing module
+     * @contribution (struct) Its `breadcrumb-buddy` settings struct
+     */
+    private function validateContribution( required string moduleName, required struct contribution ) {
+        for ( var key in arguments.contribution ) {
+            if ( variables.CONTRIBUTION_KEYS.findNoCase( key ) ) {
+                continue;
+            }
+
+            if ( key == "throwOnError" || key == "modules" ) {
+                variables.logger.warn(
+                    "Breadcrumb setting [#key#] from module [#arguments.moduleName#] ignored: it is app-scoped. "
+                    & "Set it in the app's moduleSettings for breadcrumb-buddy instead."
+                );
+                continue;
+            }
+
+            variables.logger.warn(
+                "Unknown breadcrumb contribution key [#key#] from module [#arguments.moduleName#] ignored. "
+                & "A module may declare: #variables.CONTRIBUTION_KEYS.toList( ', ' )#."
+            );
+        }
+    }
+
+    /**
+     * moduleOf
+     * Returns the module an event belongs to: the part before the colon in a module event
+     * (`caffeinecms:pages.index` -> `caffeinecms`). An app event (`main.index`) has no
+     * module, so this returns an empty string.
+     *
+     * @eventName (string) The resolved event name
+     */
+    private string function moduleOf( required string eventName ) {
+        return arguments.eventName.find( ":" ) ? arguments.eventName.listFirst( ":" ) : "";
     }
 
     /**
@@ -271,7 +431,20 @@ component
         var aliasKeys = arguments.aliases.keyArray();
         aliasKeys.sort( "textnocase" );
 
+        var isModuleTier = ( arguments.source != "runtime" && arguments.source != "global" );
+
         for ( var alias in aliasKeys ) {
+            // Aliases are ONE global namespace shared by the app and every module, and the app
+            // always wins a collision. A module that claims a bare name like "home" is really
+            // claiming it app-wide, and will silently lose to the app -- or silently beat
+            // another module. Prefixing keeps it yours.
+            if ( isModuleTier && alias.left( len( arguments.source ) + 1 ) != ( arguments.source & ":" ) ) {
+                variables.logger.warn(
+                    "Breadcrumb alias [#alias#] from module [#arguments.source#] is not prefixed with its module name. "
+                    & "Name it [#arguments.source#:#alias#] so it cannot collide with the app or another module."
+                );
+            }
+
             if ( arguments.snapshot.aliases.keyExists( alias ) ) {
                 logConflict( "alias", alias, arguments.snapshot.aliases[ alias ].source, arguments.source );
                 continue;

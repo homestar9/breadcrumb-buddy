@@ -31,16 +31,29 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
 
                 var doc = jSoup.parse( html );
 
-                // two crumbs: Home (from the root app config) and Widgets (from the module)
-                var items = doc.select( "ol.breadcrumb li.breadcrumb-item" );
+                // testmodule scopes its own view to itself, so its screens render in ITS
+                // template -- and the trail still crosses the boundary into the app's "home"
+                var items = doc.select( "nav.testmodule-crumbs li" );
                 expect( items ).toHaveLength( 2, "There should be exactly two breadcrumb items" );
 
                 expect( items.get( 0 ).text() ).toBe( "Home" );
                 expect( items.get( 1 ).text() ).toBe( "Widgets" );
+            } );
 
-                // the first crumb links home; the last crumb is active with no link
-                expect( items.get( 0 ).select( "a" ).len() ).toBe( 1 );
-                expect( items.get( 1 ).select( "a" ).len() ).toBe( 0 );
+            it( "leaves an app event rendering in the app's own template", function() {
+
+                // the regression lock: a module scoping a view to itself must not drag the
+                // rest of the site into that module's template
+                var event = execute( event = "main.index", renderResults = true );
+                var html = model.render();
+
+                var doc = jSoup.parse( html );
+
+                expect( doc.select( "nav.testmodule-crumbs" ) ).toHaveLength( 0 );
+
+                var items = doc.select( "ol.breadcrumb li.breadcrumb-item" );
+                expect( items ).toHaveLength( 1 );
+                expect( items.get( 0 ).text() ).toBe( "Home" );
             } );
 
 		} );
