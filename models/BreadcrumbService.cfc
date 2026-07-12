@@ -50,10 +50,12 @@ component
         arguments.visited[ resolvedEventName ] = true;
         trail.setVisited( arguments.visited );
 
-        // Find and execute the matching rule, or fall back to the default rule
+        // Find and execute the matching rule, or fall back to the default rule. The event name
+        // goes into getDefaultRule() so an unmapped MODULE event can fall back to that module's
+        // own default without changing what an unmapped APP event falls back to.
         var match = variables.registry.findRule( resolvedEventName );
         if ( match.isEmpty() ) {
-            match = variables.registry.getDefaultRule();
+            match = variables.registry.getDefaultRule( resolvedEventName );
         }
 
         if ( !match.isEmpty() ) {
@@ -67,12 +69,20 @@ component
      * render
      * Renders the breadcrumb trail
      *
+     * The template comes from whichever module the event belongs to, so a module's own
+     * screens can render in its own template while the rest of the app keeps yours. Pass
+     * `view`/`viewModule` to override that for a single call.
+     *
      * @eventName (string) The event name to generate breadcrumbs for. Defaults to the current event
      * @breadcrumbs (array) overrides any breadcrumbs that might have been generated [ { name: "", link: "" } ]
+     * @view (string) Overrides the view this trail renders with
+     * @viewModule (string) The module that `view` lives in. Empty means the app's own views
      */
     function render(
         string eventName = requestService.getContext().getCurrentEvent(),
-        array breadcrumbs
+        array breadcrumbs,
+        string view,
+        string viewModule
     ) {
 
         // if we don't have a breadcrumbs override, generate one
@@ -80,9 +90,14 @@ component
             arguments.breadcrumbs = generate( eventName );
         }
 
+        // app globals, then whatever this event's module scoped to itself
+        var resolved = variables.registry.getModuleSettings(
+            variables.registry.resolveAlias( arguments.eventName )
+        );
+
         return renderer.view(
-            view = variables.settings.view,
-            module = variables.settings.viewModule,
+            view = arguments.keyExists( "view" ) ? arguments.view : resolved.view,
+            module = arguments.keyExists( "viewModule" ) ? arguments.viewModule : resolved.viewModule,
             args = {
                 "breadcrumbs": arguments.breadcrumbs
             }

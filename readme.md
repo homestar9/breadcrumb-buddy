@@ -222,7 +222,7 @@ Each rule closure receives a `trail` object with methods to build breadcrumbs:
 
 ## Adding Breadcrumbs from Your Own Module
 
-Building your own ColdBox module (a CMS, an admin panel, a blog module)? Your module can ship its own breadcrumb rules. Just add a `breadcrumb-buddy` key to your module's settings in its `ModuleConfig.cfc`:
+Building your own ColdBox module (a CMS, an admin panel, a blog module)? Your module can ship its own breadcrumb rules — and, if it needs to, its own breadcrumb template and its own fallback. Just add a `breadcrumb-buddy` key to your module's settings in its `ModuleConfig.cfc`:
 
 ```cfc
 // mymodule/ModuleConfig.cfc
@@ -230,7 +230,7 @@ function configure(){
     settings = {
         // ... your module's own settings ...
 
-        // Breadcrumb rules this module contributes
+        // Breadcrumbs this module contributes
         "breadcrumb-buddy" = {
             "events" = {
                 // module events are named "moduleName:handler.action"
@@ -240,8 +240,18 @@ function configure(){
                 }
             },
             "aliases" = {
-                "dashboard" = "mymodule:dashboard.index"
-            }
+                // ALWAYS prefix an alias with your module name (see below)
+                "mymodule:dashboard" = "mymodule:dashboard.index"
+            },
+
+            // Optional. These apply ONLY to your module's own events.
+
+            // Render your screens in your own template. `viewModule` defaults to
+            // your module name, so you can usually leave it out.
+            "view" = "breadcrumbs/index",
+            "viewModule" = "mymodule",
+            // Where YOUR unmapped screens land. The app's own default is untouched.
+            "defaultEvent" = "mymodule:dashboard.index"
         }
     };
 }
@@ -249,11 +259,48 @@ function configure(){
 
 Breadcrumb-Buddy finds these automatically. No extra wiring needed, and it doesn't matter which module loads first.
 
-Good to know:
+### The one rule: your module's settings apply to your module only
 
-- **Your app always wins.** If the app's own config defines the same event key as a module, the app's rule is used (and the conflict is logged so you can spot it).
-- Module rules can use the app's aliases (like `parent( "home" )`), and the app can use aliases contributed by modules.
-- Module events already include the module name (`mymodule:dashboard.index`), so your keys won't clash with other modules.
+A module can never change what the app does. `view`, `viewModule` and `defaultEvent` in your contribution are scoped to your own `mymodule:*` events — an unmapped **app** event still lands on the app's `defaultEvent`, and the rest of the site still renders in the app's template.
+
+Settings resolve lowest to highest:
+
+1. Breadcrumb-Buddy's defaults
+2. the app's settings
+3. **your module's contribution** (its own events only)
+4. the app's per-module override (below) — the app always gets the last word
+5. an explicit `render( view = "...", viewModule = "..." )` argument
+
+| Key | App config | Your module | App's `modules` override |
+|---|---|---|---|
+| `events`, `aliases` | yes | yes | — |
+| `view`, `viewModule`, `defaultEvent` | yes | yes | yes |
+| `throwOnError` | **app only** | ignored, logs a warning | — |
+
+Anything else in a contribution is ignored and logs a warning, so a typo tells you instead of quietly doing nothing.
+
+### Overriding a module you didn't write
+
+Installed a module whose crumbs don't fit your site? Point it somewhere else from your own config. This is the only way one module's config can affect another, and it wins per key:
+
+```cfc
+moduleSettings = {
+    "breadcrumb-buddy": {
+        "modules" = {
+            // make the admin module's crumbs render in one of OUR views
+            // (an empty viewModule means "a view in the app")
+            "admin" = { "view" = "breadcrumbs/compact", "viewModule" = "" }
+        }
+    }
+};
+```
+
+### Good to know
+
+- **Your app always wins.** If the app's config defines the same event key as a module, the app's rule is used, and the conflict is logged so you can spot it.
+- **Prefix your aliases with your module name.** Aliases are one global namespace shared by the app and every module. A bare `dashboard` is really a claim on the whole app: it will lose to the app, or beat another module, depending on who got there first. `mymodule:dashboard` cannot collide with anyone. Breadcrumb-Buddy logs a warning if you forget.
+- Module rules can still use the app's aliases (`parent( "home" )`), and the app can use aliases contributed by modules.
+- Module event keys already include the module name (`mymodule:dashboard.index`), so those never clash.
 
 ### Registering Rules at Runtime
 

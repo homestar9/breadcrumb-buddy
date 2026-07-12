@@ -10,7 +10,7 @@ component {
 	this.author 			= "Angry Sam Productions, Inc.";
 	this.webURL 			= "https://www.angrysam.com";
 	this.description 		= "Handles breadcrumb navigation for ColdBox apps";
-	this.version 			= "2.0.1";
+	this.version 			= "2.1.0";
 
 	// Model Namespace
 	this.modelNamespace		= "breadcrumb-buddy";
@@ -36,7 +36,8 @@ component {
             // if no matching rule found, default to this event
             "defaultEvent": "main.index",
             // when true, errors thrown inside breadcrumb rules are rethrown after logging;
-            // when false (default), they are logged and the page keeps rendering
+            // when false (default), they are logged and the page keeps rendering.
+            // App-scoped only: a module contribution may not set this.
             "throwOnError": false,
             // Event-Based breadcrumb rules
             "events" = {
@@ -47,7 +48,12 @@ component {
             // Aliases for trail.parent() calls
             "aliases": {
                 "home" = "main.index"
-            }
+            },
+            // The app's per-module overrides, keyed by module name. This is the ONLY way one
+            // module's config can affect another: whatever you put here beats what that module
+            // contributed for itself, key by key. Only view/viewModule/defaultEvent are read.
+            //   "modules": { "myModule": { "view": "crumbs/compact", "viewModule": "" } }
+            "modules": {}
 		};
 
 		// Keeps the breadcrumb registry in sync when modules load/unload

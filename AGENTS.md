@@ -46,7 +46,7 @@ box run-script build:module    # produces distributable artifact
 box run-script release         # runs build/release.boxr recipe
 ```
 
-## Architecture (as of v2.0.0)
+## Architecture (as of v2.1.0)
 
 Breadcrumb-Buddy is a small module with four moving parts:
 
@@ -54,7 +54,9 @@ Breadcrumb-Buddy is a small module with four moving parts:
 breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationHelper)
     └─> BreadcrumbService (models/BreadcrumbService.cfc, singleton)
             ├─ generate( eventName, visited )  — builds a trail for an event
-            ├─ render( eventName, breadcrumbs ) — renders views/breadcrumbs/index.cfm
+            ├─ render( eventName, breadcrumbs, view, viewModule )
+            │                                  — renders the trail; the template comes from
+            │                                    the EVENT's module unless overridden here
             ├─ register()/registerAlias()       — runtime rule registration passthroughs
             └─> BreadcrumbRegistry (models/BreadcrumbRegistry.cfc, singleton)
                     — aggregates rules/aliases from THREE tiers (precedence order):
@@ -62,8 +64,9 @@ breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationH
                       2. global settings (module defaults merged with the app's
                          moduleSettings["breadcrumb-buddy"] by ColdBox)
                       3. contributions from other modules: any module declaring a
-                         "breadcrumb-buddy" key in its OWN ModuleConfig settings
-                         (struct with "events" and "aliases"), alphabetical order
+                         "breadcrumb-buddy" key in its OWN ModuleConfig settings,
+                         alphabetical order
+                    — ALSO captures per-module settings (see below)
                     — snapshot is built LAZILY on first lookup (load-order independent)
                       and invalidated by interceptors/BreadcrumbAggregator.cfc on
                       postModuleLoad/postModuleUnload
@@ -75,6 +78,27 @@ breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationH
                                               against cycles → BreadcrumbBuddy.CircularParentException)
 ```
 
+**Per-module settings (v2.1.0) — the invariant is: a module can never change what the APP does.**
+
+A contribution may carry `view`, `viewModule` and `defaultEvent` alongside its `events`/`aliases`. Those
+are NOT rules — `build()` captures them into `snapshot.moduleSettings[ moduleName ]`, and
+`getModuleSettings( eventName )` reads them back per event. The owning module is the `module:` prefix of
+the **event being resolved**, not `event.getCurrentModule()`: `trail.parent()` re-enters `generate()` for
+events belonging to other modules all the time, so the request's module is the wrong question.
+
+Resolution, lowest to highest: system defaults → app's global settings → the module's own contribution →
+the app's `settings.modules[ name ]` override → an explicit `render( view=, viewModule= )` argument.
+
+Three things are deliberate:
+
+- **`throwOnError` is app-scoped.** A module must never be able to turn the host's exception behavior on.
+- **Aliases are ONE global namespace.** They are not module-scoped, because a trail crosses module
+  boundaries constantly and `parent( "home" )` must mean one thing. Modules are told to prefix
+  (`mymodule:dashboard`) and get a `logger.warn()` when they don't.
+- **Illegal/unknown contribution keys warn.** They used to be discarded in silence, which is exactly how a
+  consuming module (caffeineCMS) ended up reaching around the API and overwriting the app's global
+  settings instead. If breadcrumb-buddy won't act on a key, it says so.
+
 **Matching semantics (v2.0.0, deliberate — do NOT "fix" back):**
 
 1. Exact event-name keys are matched first (case-insensitive O(1) struct lookup).
@@ -84,7 +108,7 @@ breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationH
 
 **Error handling:** rule closures are executed in a try/catch; errors are logged via LogBox and swallowed unless the `throwOnError` setting is true (then rethrown). Never `writeDump()`.
 
-**Tests:** `test-harness/` is a full ColdBox app (webroot). The module is loaded LATE via `registerAndActivateModule` in `config/Coldbox.cfc` `afterAspectsLoad`, so `test-harness/modules_app/testmodule/` (a sample module contributing breadcrumb rules) loads BEFORE breadcrumb-buddy on purpose — it proves discovery is load-order independent. Specs live in `test-harness/tests/specs/{unit,integration}/`; integration specs use jSoup (loaded via cbjavaloader) for HTML assertions. The registry is a singleton: specs that call `register()` must clean up with `clearRuntime()`.
+**Tests:** `test-harness/` is a full ColdBox app (webroot). The module is loaded LATE via `registerAndActivateModule` in `config/Coldbox.cfc` `afterAspectsLoad`, so the sample modules in `test-harness/modules_app/` load BEFORE breadcrumb-buddy on purpose — it proves discovery is load-order independent. Three fixtures, each covering one contribution shape: `testmodule` (rules + its own view and defaultEvent), `plainmodule` (rules only, so it inherits the app's settings — and the app overrides its view from the outside via `modules.plainmodule`), and `badmodule` (illegal and unknown keys, which must be ignored and warned). Specs live in `test-harness/tests/specs/{unit,integration}/`; integration specs use jSoup (loaded via cbjavaloader) for HTML assertions. The registry is a singleton: specs that call `register()` must clean up with `clearRuntime()`.
 
 ### Code Style
 

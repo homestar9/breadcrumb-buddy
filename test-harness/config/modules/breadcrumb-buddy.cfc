@@ -150,6 +150,20 @@ component {
             },
             "aliases": {
                 "home" = "main.index"
+            },
+            // The app's per-module overrides. This is the only way one module's config can
+            // affect another, and it always beats what the module asked for, key by key.
+            "modules" = {
+                // plainmodule contributed no view of its own; the app gives it one anyway,
+                // pointing at an APP view (viewModule "" = this app, not a module)
+                "plainmodule" = {
+                    "view" = "breadcrumbs/hostoverride",
+                    "viewModule" = ""
+                },
+                // badmodule asked for its own defaultEvent; the app takes it back
+                "badmodule" = {
+                    "defaultEvent" = "main.index"
+                }
             }
         };
 	}

@@ -72,7 +72,7 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
 
             it( "can resolve aliases contributed by modules", function() {
 
-                var trail = model.generate( "widgets" );
+                var trail = model.generate( "testmodule:widgets" );
 
                 expect( trail ).toBeArray();
                 expect( trail.len() ).toBe( 2 );
