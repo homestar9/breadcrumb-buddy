@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] => 2026-07-11
+
+### Added
+
+* **Per-module settings.** A contributing module can now scope `view`, `viewModule` and `defaultEvent` to its own events, so a module (a CMS admin, say) can render its screens in its own template and give its own unmapped screens their own fallback — without changing anything for the host app. Previously a contribution could only carry `events` and `aliases`, so a module that needed its own template had no way to ask for one, and the only thing that worked was overwriting the app's global settings — which quietly broke the host's breadcrumbs.
+* `viewModule` defaults to the contributing module's own name when a module declares a `view` and nothing else.
+* **`modules` setting** for the app: `moduleSettings[ "breadcrumb-buddy" ].modules.<moduleName>` overrides `view` / `viewModule` / `defaultEvent` for a module you didn't write. Wins per key — the app always gets the last word.
+* `BreadcrumbService.render()` accepts `view` and `viewModule` arguments to override the template for a single call.
+* `BreadcrumbRegistry.getModuleSettings( eventName )` resolves the settings that apply to one event.
+
+### Changed
+
+* `BreadcrumbRegistry.getDefaultRule()` takes an optional `eventName`, so an unmapped module event can fall back to that module's own default. Called with no argument it uses the app's `defaultEvent`, exactly as before.
+* Contributions are now validated. A module that declares `throwOnError` (app-scoped), or a key breadcrumb-buddy does not read, or an alias that is not prefixed with its own module name, gets a `logger.warn()` instead of silence. Nothing throws, and nothing that used to work stops working.
+
+### Notes
+
+* Not a breaking release. Everything is additive or an optional argument, and `view` / `viewModule` / `defaultEvent` were silently discarded from contributions before this version, so no existing module can have meant anything by them.
+
 ## [2.0.1] => 2026-07-08
 
 * Fix the bundles test pattern in the testbox browser.
