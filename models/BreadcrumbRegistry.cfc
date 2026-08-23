@@ -17,6 +17,10 @@ component
     // Everything a module contribution is allowed to declare
     variables.CONTRIBUTION_KEYS = [ "events", "aliases", "view", "viewModule", "defaultEvent" ];
 
+    // Settings only the host app may set. A module that declares one of these gets a
+    // message saying so, rather than the generic "unknown key" warning.
+    variables.APP_SCOPED_SETTINGS = [ "throwOnError", "modules", "maxParentDepth", "cacheTrailsPerRequest" ];
+
     /**
      * init
      * Sets up empty registry state. The snapshot is built lazily on first lookup
@@ -340,7 +344,7 @@ component
      * Nothing is thrown and nothing is dropped: a bad key is simply ignored, exactly as
      * before, but now it says so instead of failing silently.
      *
-     * The two app-scoped keys get their own message because reaching for them is a signal
+     * The app-scoped keys get their own message because reaching for one is a signal that
      * the module wants something it should be asking the app for.
      *
      * @moduleName (string) The contributing module
@@ -352,7 +356,7 @@ component
                 continue;
             }
 
-            if ( key == "throwOnError" || key == "modules" ) {
+            if ( variables.APP_SCOPED_SETTINGS.findNoCase( key ) ) {
                 variables.logger.warn(
                     "Breadcrumb setting [#key#] from module [#arguments.moduleName#] ignored: it is app-scoped. "
                     & "Set it in the app's moduleSettings for breadcrumb-buddy instead."

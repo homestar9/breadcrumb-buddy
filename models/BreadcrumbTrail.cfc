@@ -4,7 +4,7 @@ component
 {
 
     property name="crumbs" type="array";
-    property name="visited" type="struct" hint="Events already visited in this trail chain; guards against circular parent() references";
+    property name="visited" type="struct" hint="This branch's own copy of the ancestors climbed so far; guards against circular parent() references";
 
     // DI
     property name="breadcrumbService" inject="BreadcrumbService@breadcrumb-buddy";

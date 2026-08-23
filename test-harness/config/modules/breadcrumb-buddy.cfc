@@ -146,6 +146,23 @@ component {
                 "cycles.b" = function( trail, event, rc, prc ) {
                     trail.parent( "cycles.a" )
                         .push( "Cycle B" );
+                },
+
+                // A diamond: two branches that both climb to home. This is legal, but it
+                // used to be reported as a loop because every branch shared one visited
+                // list, so the second branch found main.index already in it.
+                "diamond.leaf" = function( trail, event, rc, prc ) {
+                    trail.parent( "diamond.left" )
+                        .parent( "diamond.right" )
+                        .push( "Leaf" );
+                },
+                "diamond.left" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Left" );
+                },
+                "diamond.right" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Right" );
                 }
             },
             "aliases": {
