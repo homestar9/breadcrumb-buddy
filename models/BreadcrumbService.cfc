@@ -22,11 +22,11 @@ component
      * Builds the breadcrumb trail for an event and returns its crumbs.
      *
      * @eventName (string) The event name to generate breadcrumbs for. Can match an exact event key, a regex pattern in the events settings, or an alias.
-     * @visited (struct) INTERNAL. Tracks events already visited in this trail chain to guard against circular parent() references.
+     * @visited (struct) INTERNAL. The ancestors already climbed through on this branch. Callers omit it; only BreadcrumbTrail.parent() passes it.
      */
     function generate(
         string eventName = requestService.getContext().getCurrentEvent(),
-        struct visited = {}
+        struct visited
     ) {
 
         // Get the current request context
@@ -34,21 +34,49 @@ component
         var rc = context.getCollection();
         var prc = context.getPrivateCollection();
 
-        // instantiate a new trail
-        var trail = variables.wirebox.getInstance( "BreadcrumbTrail@breadcrumb-buddy" );
-
         // check for aliases
         var resolvedEventName = variables.registry.resolveAlias( arguments.eventName );
 
-        // Circular parent chains (A -> B -> A) would recurse forever; fail loudly instead
-        if ( arguments.visited.keyExists( resolvedEventName ) ) {
-            throw(
-                type = "BreadcrumbBuddy.CircularParentException",
-                message = "Circular breadcrumb parent chain detected for event [#resolvedEventName#]. Events in chain: [#arguments.visited.keyList()#]"
+        // A call that passes no chain is starting a fresh trail rather than climbing an
+        // existing one. Those are the only ones worth caching: one page often asks for
+        // the same trail more than once (a visible bar plus a JSON-LD node).
+        var isNewTrail = !arguments.keyExists( "visited" );
+
+        if ( isNewTrail && variables.settings.cacheTrailsPerRequest ) {
+            var cache = requestTrailCache();
+            if ( cache.keyExists( resolvedEventName ) ) {
+                return duplicate( cache[ resolvedEventName ] );
+            }
+        }
+
+        // Every step gets its own copy of the chain. One shared struct used to travel the
+        // whole climb, which made two branches that meet at the same ancestor look like a
+        // loop, and left the struct alive on the trail after the climb had finished.
+        var chain = isNewTrail ? {} : arguments.visited.copy();
+
+        // Seeing an event twice means the parent rules point in a loop (A -> B -> A).
+        // Climbing further would never end, so stop this branch here.
+        if ( chain.keyExists( resolvedEventName ) ) {
+            return haltChain(
+                "BreadcrumbBuddy.CircularParentException",
+                "Breadcrumb parent chain repeated event [#resolvedEventName#] and was stopped. Events in chain: [#chain.keyList()#]"
             );
         }
-        arguments.visited[ resolvedEventName ] = true;
-        trail.setVisited( arguments.visited );
+
+        // Second guard, in case the chain itself cannot be trusted. A depth limit stops a
+        // runaway climb even when the visited list is wrong.
+        if ( chain.count() >= variables.settings.maxParentDepth ) {
+            return haltChain(
+                "BreadcrumbBuddy.MaxParentDepthException",
+                "Breadcrumb parent chain reached the maxParentDepth limit of [#variables.settings.maxParentDepth#] at event [#resolvedEventName#]. Events in chain: [#chain.keyList()#]"
+            );
+        }
+
+        chain[ resolvedEventName ] = true;
+
+        // instantiate a new trail
+        var trail = variables.wirebox.getInstance( "BreadcrumbTrail@breadcrumb-buddy" );
+        trail.setVisited( chain );
 
         // Find and execute the matching rule, or fall back to the default rule. The event name
         // goes into getDefaultRule() so an unmapped MODULE event can fall back to that module's
@@ -62,7 +90,51 @@ component
             executeRule( match, trail, context, rc, prc, resolvedEventName );
         }
 
-        return trail.getCrumbs();
+        var crumbs = trail.getCrumbs();
+
+        if ( isNewTrail && variables.settings.cacheTrailsPerRequest ) {
+            // store a copy, so a caller that edits the array it received cannot change
+            // what the next caller gets
+            requestTrailCache()[ resolvedEventName ] = duplicate( crumbs );
+        }
+
+        return crumbs;
+    }
+
+    /**
+     * haltChain
+     * Stops a parent chain that cannot safely continue, and hands back nothing for that
+     * branch so the rest of the trail still renders. A stopped chain is a warning, not a
+     * failure: throwing here would lose every crumb the calling rule had already pushed,
+     * because executeRule() catches one level up. Apps that want it to fail can turn on
+     * the throwOnError debugging switch.
+     *
+     * @type (string) The exception type to throw when throwOnError is on
+     * @message (string) What went wrong, used for both the log line and the exception
+     */
+    private array function haltChain( required string type, required string message ) {
+        variables.logger.warn( arguments.message );
+
+        if ( variables.settings.throwOnError ) {
+            throw( type = arguments.type, message = arguments.message );
+        }
+
+        return [];
+    }
+
+    /**
+     * requestTrailCache
+     * The store of finished trails for the current request, created on first use.
+     *
+     * This lives in the request scope on purpose. The service is a singleton shared by
+     * every thread, so keeping per-request data in its variables scope would let one
+     * request read another request's trails.
+     */
+    private struct function requestTrailCache() {
+        if ( !request.keyExists( "$breadcrumbBuddyTrails" ) ) {
+            request[ "$breadcrumbBuddyTrails" ] = {};
+        }
+        return request[ "$breadcrumbBuddyTrails" ];
     }
 
     /**

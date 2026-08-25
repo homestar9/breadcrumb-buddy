@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] => 2026-08-23
+
+### Changed
+
+* **A stopped parent chain no longer throws by default.** When `trail.parent()` reaches an event already in the chain, breadcrumb-buddy now logs a warning and returns nothing for that branch instead of throwing `BreadcrumbBuddy.CircularParentException`. Throwing lost every crumb the calling rule had already pushed, because `executeRule()` catches one level up — so a single bad chain emptied the whole trail and, on a site with event caching, that empty trail could be cached and served to real visitors. The recursion still stops, which was the guard's actual job. Set `throwOnError` to `true` to get the exception back; that path is unchanged and still tested.
+* **Each step of a climb gets its own copy of the visited list.** One struct used to be passed by reference down the entire trail and stored on the trail object with `setVisited()`. Two consequences, both fixed: a *diamond* — two branches that legitimately meet at the same ancestor — was reported as a circular chain, and the list stayed alive on the trail after the climb finished instead of ending with the call. If you read `trail.getVisited()`, it now holds only that trail's own ancestors rather than everything the whole climb touched.
+* `generate()`'s internal `visited` argument no longer defaults to `{}`. It is simply optional, so a caller that omits it always starts from an empty chain.
+
+### Added
+
+* **`cacheTrailsPerRequest`** setting, default `true`. Builds each event's trail once per request and reuses it. One page commonly asks for the same trail more than once — a visible bar plus a `BreadcrumbList` JSON-LD node — and a rule's inputs do not change between the handler finishing and the page rendering. The cache lives in the `request` scope, not the service's `variables` scope, because the service is a singleton shared by every thread. Callers get a copy, so editing a returned array cannot change what the next caller sees. Set it to `false` to build a fresh trail on every call.
+* **`maxParentDepth`** setting, default `10`. A backstop that stops a runaway climb even when the visited list itself cannot be trusted. Hitting it behaves like a repeated event: a logged warning, or an exception when `throwOnError` is on.
+* A module contribution that declares `maxParentDepth` or `cacheTrailsPerRequest` now gets the same "this is app-scoped" warning as `throwOnError` and `modules`, rather than the generic unknown-key message.
+
+### Notes
+
+* Not a breaking release for anything that was working. The behaviour that changed is what happens when a chain is already broken, and `throwOnError` restores the old outcome.
+
 ## [2.1.0] => 2026-07-11
 
 ### Added
