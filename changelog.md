@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] => 2026-08-26
+
+- Update build process
+- Removed Lucee@5 and added Adobe@2025 to the test matrix
+
 ## [2.2.0] => 2026-08-23
 
 ### Changed
