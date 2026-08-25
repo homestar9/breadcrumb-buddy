@@ -65,7 +65,9 @@ This adds the module to your ColdBox app under `modules/breadcrumb-buddy`, by co
 - **view**: Template for rendering breadcrumbs (default: `breadcrumbs/index`).
 - **viewModule**: Module hosting the view (default: `breadcrumb-buddy`).
 - **defaultEvent**: The rule to fall back to when no rule matches the current event (default: `main.index`). Set it to `""` to disable the fallback.
-- **throwOnError**: When `true`, an error inside one of your rules is rethrown so you see it right away. When `false` (the default), the error is logged and the page keeps rendering. Tip: turn this on in development.
+- **throwOnError**: When `true`, an error inside one of your rules is rethrown so you see it right away. When `false` (the default), the error is logged and the page keeps rendering. This also controls what a stopped parent chain does — see **maxParentDepth** below. Tip: turn this on in development.
+- **cacheTrailsPerRequest**: When `true` (the default), each event's trail is built once per request and reused. One page often asks for the same trail more than once, such as a visible bar plus a `BreadcrumbList` JSON-LD node, and your rule's inputs do not change between the handler finishing and the page rendering. Callers get a copy, so editing the array you get back cannot change what the next caller sees. Set it to `false` if a rule must run on every call.
+- **maxParentDepth**: How many parents a trail may climb before it gives up (default: `10`). This is a backstop; a real trail is only a few levels deep.
 - **events**: Struct of event names (or regex patterns) to breadcrumb rules (closures).
 - **aliases**: Map of shorthand names to event names that can be used when making `parent()` calls. (e.g., `home: main.index`).
 
@@ -81,6 +83,10 @@ settings = {
     "defaultEvent": "main.index",
     // log rule errors and keep rendering (true rethrows after logging)
     "throwOnError": false,
+    // give up after this many parents; a backstop, not a normal limit
+    "maxParentDepth": 10,
+    // build each event's trail once per request and reuse it
+    "cacheTrailsPerRequest": true,
     // Event-Based breadcrumb rules
     "events" = {
         "main.index": function( trail, event, rc, prc ) {
@@ -275,7 +281,7 @@ Settings resolve lowest to highest:
 |---|---|---|---|
 | `events`, `aliases` | yes | yes | — |
 | `view`, `viewModule`, `defaultEvent` | yes | yes | yes |
-| `throwOnError` | **app only** | ignored, logs a warning | — |
+| `throwOnError`, `maxParentDepth`, `cacheTrailsPerRequest` | **app only** | ignored, logs a warning | — |
 
 Anything else in a contribution is ignored and logs a warning, so a typo tells you instead of quietly doing nothing.
 

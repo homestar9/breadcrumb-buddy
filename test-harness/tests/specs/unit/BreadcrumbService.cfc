@@ -22,6 +22,11 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
 			beforeEach( function( currentSpec ){
                 setup();
                 model = getInstance( "BreadcrumbService@breadcrumb-buddy" );
+
+                // TestBox runs every spec inside one HTTP request, so the per-request
+                // trail cache would otherwise carry from one spec into the next. Clearing
+                // it here makes each spec behave like its own page request.
+                request.delete( "$breadcrumbBuddyTrails" );
             } );
 
             it( "can be created", function() {
@@ -121,10 +126,72 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
                 // cycles.a parents cycles.b which parents cycles.a again
                 var trail = model.generate( "cycles.a" );
 
-                // the cycle is cut, logged, and the page survives
+                // The loop is cut where it closes and logged as a warning. Everything the
+                // rules built before that point is kept, so the page keeps a usable trail
+                // instead of losing every crumb to a thrown error.
                 expect( trail ).toBeArray();
-                expect( trail.len() ).toBe( 1 );
-                expect( trail[ 1 ].name ).toBe( "Cycle A" );
+                expect( trail.len() ).toBe( 2 );
+                expect( trail[ 1 ].name ).toBe( "Cycle B" );
+                expect( trail[ 2 ].name ).toBe( "Cycle A" );
+            } );
+
+            it( "does not mistake a shared ancestor for a circular chain", function() {
+
+                // diamond.leaf climbs two branches and both end at home. Nothing here is
+                // circular, but one shared visited list used to report it as a loop as
+                // soon as the second branch reached main.index.
+                var trail = model.generate( "diamond.leaf" );
+
+                expect( trail ).toBeArray();
+                expect( trail.len() ).toBe( 5 );
+
+                var names = trail.map( function( crumb ) {
+                    return crumb.name;
+                } );
+
+                expect( names ).toInclude( "Left" );
+                expect( names ).toInclude( "Right" );
+
+                // the leaf's own crumb is the tell: a thrown guard would abort the rule
+                // before it ran, and this would be missing
+                expect( names[ names.len() ] ).toBe( "Leaf" );
+            } );
+
+            it( "builds a full trail every time it is asked, not just the first time", function() {
+
+                // One page can ask for the same trail more than once: a visible bar and a
+                // JSON-LD node. Each answer must be complete.
+                var first  = model.generate( "products.index" );
+                var second = model.generate( "products.index" );
+
+                expect( first.len() ).toBe( 2 );
+                expect( second.len() ).toBe( 2 );
+                expect( second[ 1 ].name ).toBe( "Home" );
+                expect( second[ 2 ].name ).toBe( "Products" );
+            } );
+
+            it( "runs a rule once per request when cacheTrailsPerRequest is on", function() {
+
+                // a struct, so the closure and this spec share one counter by reference
+                var counter = { runs: 0 };
+
+                model.register( "counted.index", function( trail, event, rc, prc ) {
+                    counter.runs++;
+                    trail.push( "Counted" );
+                } );
+
+                model.generate( "counted.index" );
+                model.generate( "counted.index" );
+
+                expect( counter.runs ).toBe( 1 );
+            } );
+
+            it( "edits to a returned trail cannot change what the next caller gets", function() {
+
+                var first = model.generate( "products.index" );
+                first.append( { "name": "Injected", "link": "/nope" } );
+
+                expect( model.generate( "products.index" ).len() ).toBe( 2 );
             } );
 
             it( "surfaces circular parent chains when throwOnError is true", function() {

@@ -10,7 +10,7 @@ component {
 	this.author 			= "Angry Sam Productions, Inc.";
 	this.webURL 			= "https://www.angrysam.com";
 	this.description 		= "Handles breadcrumb navigation for ColdBox apps";
-	this.version 			= "2.1.0";
+	this.version 			= "2.2.0";
 
 	// Model Namespace
 	this.modelNamespace		= "breadcrumb-buddy";
@@ -39,6 +39,13 @@ component {
             // when false (default), they are logged and the page keeps rendering.
             // App-scoped only: a module contribution may not set this.
             "throwOnError": false,
+            // How many parents a trail may climb before it gives up. This is a backstop
+            // for a chain that cannot be trusted; a real trail is only a few levels deep.
+            "maxParentDepth": 10,
+            // Build each event's trail once per request and reuse it. One page commonly
+            // asks for the same trail more than once (a visible bar plus a JSON-LD node),
+            // and a rule's inputs do not change between the handler and the render.
+            "cacheTrailsPerRequest": true,
             // Event-Based breadcrumb rules
             "events" = {
                 "main.index": function( trail, event, rc, prc ) {

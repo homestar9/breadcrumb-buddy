@@ -58,28 +58,49 @@ component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
                 expect( trail[ 3 ].name ).toBe( product.name );
             } );
 
-            it( "tracks visited events through parent chains", function() {
+            it( "keeps its own visited list when a parent chain climbs past it", function() {
 
                 var context = controller.getRequestService().getContext();
                 var product = { id: 1, slug: "test", name: "Test Product" };
                 context.setPrivateValue( "product", product );
 
+                model.setVisited( { "start.here": true } );
                 model.parent( "products.show" );
 
-                // products.show parented products.index which parented home (main.index)
+                // Each step down the climb works on its own copy, so the ancestors that
+                // products.show and products.index walked through never come back up to
+                // this trail. Sharing one list is what let a legal chain look circular.
                 var visited = model.getVisited();
-                expect( visited.keyExists( "products.show" ) ).toBeTrue();
-                expect( visited.keyExists( "products.index" ) ).toBeTrue();
-                expect( visited.keyExists( "main.index" ) ).toBeTrue();
+                expect( visited.keyExists( "start.here" ) ).toBeTrue();
+                expect( visited.keyExists( "products.show" ) ).toBeFalse();
+                expect( visited.keyExists( "products.index" ) ).toBeFalse();
+                expect( visited.keyExists( "main.index" ) ).toBeFalse();
             } );
 
-            it( "throws when a parent chain revisits an event", function() {
+            it( "stops and returns nothing when a parent chain revisits an event", function() {
 
                 model.setVisited( { "products.index": true } );
+                model.parent( "products.index" );
 
-                expect( function() {
-                    model.parent( "products.index" );
-                } ).toThrow( "BreadcrumbBuddy.CircularParentException" );
+                // The climb stops instead of throwing, so a rule that calls parent() keeps
+                // whatever it pushed. Nothing was prepended because that branch is empty.
+                expect( model.getCrumbs() ).toBeArray();
+                expect( model.getCrumbs().len() ).toBe( 0 );
+            } );
+
+            it( "throws on a revisited event when throwOnError is true", function() {
+
+                var settings = getInstance( dsl = "coldbox:moduleSettings:breadcrumb-buddy" );
+                settings.throwOnError = true;
+                model.setVisited( { "products.index": true } );
+
+                try {
+                    expect( function() {
+                        model.parent( "products.index" );
+                    } ).toThrow( "BreadcrumbBuddy.CircularParentException" );
+                } finally {
+                    settings.throwOnError = false;
+                }
             } );
 
 
