@@ -23,6 +23,9 @@
     "cfconfig":{
         "file":".cfconfig.json"
     },
+    "fusionreactor":{
+        "enable":"false"
+    },
     "scripts":{
         "onServerInstall":"cfpm install zip,debugger"
     }

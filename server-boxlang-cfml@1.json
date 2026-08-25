@@ -25,6 +25,9 @@
     "cfconfig":{
         "file":".cfconfig.json"
     },
+    "fusionreactor":{
+        "enable":"false"
+    },
     "env":{},
     "scripts":{
         "onServerInitialInstall":"install bx-compat-cfml --noSave"
