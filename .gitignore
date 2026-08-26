@@ -2,6 +2,7 @@
 .artifacts/**
 .tmp/**
 .DS_Store
+*.code-workspace
 
 # Engine + Secrets
 .env
