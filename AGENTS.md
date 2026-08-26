@@ -137,6 +137,11 @@ Three things are deliberate:
 ### Gotchas to watch out for
 
 - **DI Availability:** When injecting a property with `inject="..."`, the property is not available in the `init()` method. If you need to perform setup that requires injected dependencies, use the `onDiComplete()` method instead, which is called by WireBox after injection is complete.
+- **Adobe 2025 needs Java 17.** CommandBox ships with Java 11, and ColdFusion 2025 is compiled
+  for Java 17. Without a matching JRE the server dies at startup with
+  `UnsupportedClassVersionError ... class file version 61.0`, and the test runner just reports
+  that the engine never answered. `server-adobe@2025.json` sets `jvm.javaVersion` to
+  `openjdk17` to handle this. Adobe 2023 runs fine on Java 11, so only the 2025 config needs it.
 
 ## AI Integration
 
