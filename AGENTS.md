@@ -8,7 +8,7 @@ This document provides an overview of the project structure, conventions, depend
 
 - **Language:** CFML (ColdFusion Markup Language)
 - **Framework:** ColdBox 8.x+ (MVC, Dependency Injection via WireBox). The vendored framework in `test-harness/coldbox/` is ColdBox 8.x.
-- **Engines:** Lucee 5/6, Adobe ColdFusion 2023, and Boxlang (`server-lucee@5.json`, `server-lucee@6.json`, `server-adobe@2023.json`, `server-boxlang-cfml@1.json`)
+- **Engines:** Lucee 6, Adobe ColdFusion 2023, Adobe ColdFusion 2025, and Boxlang (`server-lucee@6.json`, `server-adobe@2023.json`, `server-adobe@2025.json`, `server-boxlang-cfml@1.json`)
 - **Test Framework:** TestBox 7.x (BDD-style specs. Unit and integration tests)
 - **Package Manager:** CommandBox (ForgeBox dependencies in `box.json`)
 
@@ -21,13 +21,13 @@ All commands are run via [CommandBox](https://commandbox.ortusbooks.com/) (`box`
 box run-script install:dependencies
 
 # start an engine — port 60320, webroot is test-harness/
-box run-script start:lucee5      # also: start:lucee6, start:2023, start:boxlang
+box run-script start:lucee6      # also: start:2023, start:2025, start:boxlang
 box server open                  # open the running server in a browser
 
 # stop / forget / logs follow the same pattern
-box run-script stop:lucee5
-box run-script logs:lucee5
-box run-script forget:lucee5
+box run-script stop:lucee6
+box run-script logs:lucee6
+box run-script forget:lucee6
 
 # run the full TestBox suite from the CLI (after the server is running)
 box testbox run
@@ -41,10 +41,19 @@ box testbox run
 # http://localhost:60320/tests/runner.cfm?bundles=tests.specs.unit.BreadcrumbRegistry
 # http://localhost:60320/tests/runner.cfm?directory=tests.specs.unit
 
+# test every engine in turn (Adobe 2023, Adobe 2025, Boxlang, Lucee 6)
+box run-script test:engines
+
 # release / build
 box run-script build:module    # produces distributable artifact
-box run-script release         # runs build/release.boxr recipe
+box run-script release:check   # reports whether the project is ready to release
+box run-script release:dryrun  # full rehearsal, publishes nothing
+box run-script release         # publishes to ForgeBox, tags, creates the GitHub Release
 ```
+
+The release steps live in [RELEASE.md](RELEASE.md) and the tasks that run them are in
+`build/`. Settings are in `build/build.json`. Release tags use a `v` prefix, so 2.3.0 is
+tagged `v2.3.0`.
 
 ## Architecture (as of v2.1.0)
 
@@ -128,6 +137,11 @@ Three things are deliberate:
 ### Gotchas to watch out for
 
 - **DI Availability:** When injecting a property with `inject="..."`, the property is not available in the `init()` method. If you need to perform setup that requires injected dependencies, use the `onDiComplete()` method instead, which is called by WireBox after injection is complete.
+- **Adobe 2025 needs Java 17.** CommandBox ships with Java 11, and ColdFusion 2025 is compiled
+  for Java 17. Without a matching JRE the server dies at startup with
+  `UnsupportedClassVersionError ... class file version 61.0`, and the test runner just reports
+  that the engine never answered. `server-adobe@2025.json` sets `jvm.javaVersion` to
+  `openjdk17` to handle this. Adobe 2023 runs fine on Java 11, so only the 2025 config needs it.
 
 ## AI Integration
 

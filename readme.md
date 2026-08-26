@@ -10,8 +10,8 @@ This module was inspired from the very well thought out [Laravel-Breadcrumbs](ht
 
 - **ColdBox**: 8.0+
 - **CFML Engines**:
-  - ACF 2023+
-  - Lucee 5.3+
+  - ACF 2023+ (tested on 2023 and 2025)
+  - Lucee 6+
   - Boxlang 1.0.0+
 
 ## Features
@@ -509,8 +509,8 @@ From the root of the project in CommandBox:
 # install the test harness dependencies (first time only)
 box run-script install:dependencies
 
-# start a test server (or start:lucee6, start:2023, start:boxlang)
-box run-script start:lucee5
+# start a test server (or start:2023, start:2025, start:boxlang)
+box run-script start:lucee6
 
 # run the full test suite from the command line
 box testbox run
