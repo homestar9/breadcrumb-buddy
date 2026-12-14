@@ -12,6 +12,19 @@ This document provides an overview of the project structure, conventions, depend
 - **Test Framework:** TestBox 7.x (BDD-style specs. Unit and integration tests)
 - **Package Manager:** CommandBox (ForgeBox dependencies in `box.json`)
 
+## Issue Tracking
+
+Jira: https://angrysam.atlassian.net | Project: BCRUMB | Use Atlassian MCP.
+
+For ticket-related work:
+
+- Read the description, acceptance criteria, and relevant comments before acting.
+- Move to "In Progress" when implementation starts.
+- Prefix related commits with the issue key. (e.g., `ISSUE-XX: Summary`).
+- When implementation and validation are complete, add one review comment briefly summarizing changes, results, remaining issues, and commit hashes; move to "Waiting" status.
+- Move to "Done" only after explicit user acceptance.
+- It is okay to work on on related tickets on a single branch.
+
 ## Common commands
 
 All commands are run via [CommandBox](https://commandbox.ortusbooks.com/) (`box`). There is no Node/npm tooling in this repo.
