@@ -55,17 +55,20 @@ box testbox run
 # http://localhost:60320/tests/runner.cfm?directory=tests.specs.unit
 
 # test every engine in turn (Adobe 2023, Adobe 2025, Boxlang, Lucee 6)
-box run-script test:engines
+box release test
 
-# release / build
-box run-script build:module    # produces distributable artifact
-box run-script release:check   # reports whether the project is ready to release
-box run-script release:dryrun  # full rehearsal, publishes nothing
-box run-script release         # publishes to ForgeBox, tags, creates the GitHub Release
+# release / build (commandbox-release: box install commandbox-release)
+box release package            # builds and checks the zip only
+box release check              # reports whether the project is ready to release
+box release publish --dryRun   # full rehearsal, publishes nothing
+box release publish            # publishes to ForgeBox, tags, creates the GitHub Release
+box release gitflow minor      # Gitflow: branch, bump, merge and publish in one command
 ```
 
-The release steps live in [RELEASE.md](RELEASE.md) and the tasks that run them are in
-`build/`. Settings are in `build/build.json`. Release tags use a `v` prefix, so 2.3.0 is
+The release steps live in [RELEASE.md](RELEASE.md). The commands come from the
+[commandbox-release](https://github.com/homestar9/commandbox-release) CommandBox module, which
+is installed once per machine, not copied into the repo. Settings are in `release.json`, and
+the `box.json` `ignore` list decides what goes in the package. Release tags use a `v` prefix, so 2.3.0 is
 tagged `v2.3.0`.
 
 ## Architecture (as of v2.1.0)

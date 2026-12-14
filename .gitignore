@@ -24,6 +24,7 @@ logs/**
 # Ignore everything under .agents by default
 .agents/**
 .claude/**
+plans/**
 
 # Keep the root folder and manifest
 !.agents/
@@ -41,3 +42,7 @@ logs/**
 !.agents/skills-custom/**
 !.agents/skills/overrides/
 !.agents/skills/overrides/**
+
+# commandbox-release build output
+.tmp/
+.artifacts/

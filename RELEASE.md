@@ -1,286 +1,244 @@
-# Releasing this project
+# Release this project
 
-The routine, start to finish. Settings live in [build/build.json](build/build.json); the
-commands below come from the build kit in [build/](build/).
+The [commandbox-release](https://github.com/homestar9/commandbox-release) CommandBox module
+provides these commands. Your project stores release settings in `release.json` and package
+ignore rules in `box.json`.
 
-## One-time setup
+## Set up your computer once
 
-- **CommandBox** installed (`box version`).
-- **GitHub CLI** signed in, if you publish GitHub Releases: `gh auth login`.
-- **ForgeBox** signed in, if you publish there: `box forgebox login`.
-- A test server you can start, unless `runTests` is off in build.json.
-- `branch` in build/build.json set to the production branch you publish from, normally `main`
-  or `master`. In Gitflow this is never `develop` or `release/*`.
+- Install CommandBox. Run `box version` to check it.
+- Install commandbox-release with `box install commandbox-release`. Update it later with
+  `box update commandbox-release --system`.
+- Sign in to GitHub CLI with `gh auth login` when the project creates GitHub Releases.
+- Sign in to ForgeBox with `box forgebox login` when the project publishes there.
+- Make sure you can start the test server unless `runTests` is `false` in `release.json`. A
+  project that sets `testCommand` runs its tests with that `box` command and needs no server.
+- Check that `branch` in `release.json` names the production branch. This is usually `main`
+  or `master`. For Gitflow projects, do not use `develop` or `release/*`.
+- Release commands use the Git remote named `origin`. If your GitHub remote has another name,
+  set `remote` in `release.json`. Use that name in place of `origin` in the commands below.
 
-Check all of it at once:
-
-```
-box run-script release:check
-```
-
-## The routine
-
-### 1. Write your notes as you work
-
-Put changes under `## [Unreleased]` in the changelog. Write them for the people who use the
-project, because this text becomes the release notes.
-
-### 2. Test on every engine
+Check the full setup with:
 
 ```
-box run-script test:engines
+box release check
 ```
 
-Runs the whole suite on each engine in turn. A failed engine does not prevent the remaining
-engines from running. The final command still fails when any engine failed. This check can take
-a while, so it stays separate from the release command. Skip it when the project supports only
-one engine.
+After you update commandbox-release, run `box release init --yes` to add missing recommended
+ignore patterns to `box.json`. These patterns keep files out of the package. Setup also adds
+build folders to `.gitignore`. Existing patterns, `release.json`, and the changelog stay
+unchanged. Review and commit the changes to `box.json` and `.gitignore`.
 
-### 3. Raise the version
+## Write release notes while you work
 
-> **Using Gitflow?** Create `release/<version>` from `develop` first, then run the bump on
-> that release branch. Do not bump `develop` before creating the branch. Follow the complete
-> sequence in the [Gitflow cheat sheet](#gitflow-cheat-sheet) below.
+Add each change under `## [Unreleased]` in the changelog. Write for the people who use the
+project. This text becomes the GitHub Release description. The `[Unreleased]` section must
+contain at least one note before a release. Add a simple note such as `- Maintenance release`
+when there are no user-facing changes.
 
-```
-box run-script bump:patch     # bug fixes           1.0.0 -> 1.0.1
-box run-script bump:minor     # new features        1.0.0 -> 1.1.0
-box run-script bump:major     # breaking changes    1.0.0 -> 2.0.0
-```
+## Release in one command
 
-This raises the version in box.json and moves your `[Unreleased]` notes into a dated section.
-It does not commit anything.
-
-Add `:dryRun=true` to any of these to see what would change without writing anything.
-
-**Your notes are required.** If `[Unreleased]` is empty, nothing happens at all: no version
-change and no changelog change. The dated section becomes your release notes on GitHub, so an
-empty one would ship a release nobody can interpret. Write a line first, even just
-`- Maintenance release`.
-
-**Releasing 1.0.0 for the first time?** box.json probably already says 1.0.0, and raising it
-would skip that number. Date the notes without changing the version:
+Run these from the production branch:
 
 ```
-box task run taskFile=build/Bump.cfc :level=none
+box release publish patch --dryRun   # build the zip without changing the version
+box release publish patch            # bug fixes           1.0.0 -> 1.0.1
+box release publish minor            # new features        1.0.0 -> 1.1.0
+box release publish major            # breaking changes    1.0.0 -> 2.0.0
 ```
 
-#### Alphas and betas
+The command runs these steps in order:
 
-Version numbers follow SemVer, where `1.2.0-beta.3` comes **before** `1.2.0`. These commands
-follow the same rule, so finishing a beta lands on the version it was leading up to rather than
-stepping past it.
+1. Check Git, the current branch, the changelog, and your service sign-ins.
+2. Get new commits from `origin`.
+3. Change the version in `box.json` and move the `[Unreleased]` notes into a dated section.
+4. Commit the changes with a message such as `Release 1.0.1`.
+5. Run the tests and build and check the zip file.
+6. Publish to ForgeBox if `publish.forgebox` is `true`.
+7. Create the tag and GitHub Release if `publish.github` is `true`.
+
+If a step fails after the commit, fix the reported problem. The version is already committed
+on your computer. Run `box release publish` without a level to continue.
+
+## Release in separate steps
+
+Use these steps when you want to review and commit the version change yourself:
 
 ```
-box run-script bump:beta          # start one:  1.1.0 -> 1.2.0-beta.1
-box run-script bump:alpha         # the same, labelled alpha
-box run-script bump:prerelease    # step it on: 1.2.0-beta.1 -> 1.2.0-beta.2
-box run-script bump:patch         # finish it:  1.2.0-beta.2 -> 1.2.0
+box release bump patch               # box.json and changelog change; nothing is committed
+git add box.json CHANGELOG.md
+git commit -m "Release 1.0.1"
+box release check                    # optional
+box release publish --dryRun         # optional practice
+box release publish
 ```
 
-`bump:beta` and `bump:alpha` start a prerelease of the next **minor** version. For a prerelease
-of the next patch or major instead, name the level yourself:
+Replace `CHANGELOG.md` and `1.0.1` with your project's values. If you use GitKraken or another
+Git app, stage only those two files, review them, and commit them as `Release 1.0.1`.
+
+`release publish` without a level uses the version in `box.json`. It does not change that
+version.
+
+## Alpha, beta, and other prereleases
+
+Version numbers follow SemVer. A prerelease such as `1.2.0-beta.3` comes before `1.2.0`.
+Finishing that beta produces `1.2.0`, not `1.2.1`.
 
 ```
-box task run taskFile=build/Bump.cfc :level=prepatch     # 1.1.0 -> 1.1.1-beta.1
-box task run taskFile=build/Bump.cfc :level=preminor     # 1.1.0 -> 1.2.0-beta.1
-box task run taskFile=build/Bump.cfc :level=premajor     # 1.1.0 -> 2.0.0-beta.1
+box release publish minor beta          # start:  1.1.0 -> 1.2.0-beta.1
+box release publish prerelease          # update: 1.2.0-beta.1 -> 1.2.0-beta.2
+box release publish minor               # finish: 1.2.0-beta.2 -> 1.2.0
 ```
 
-Starting the next minor prerelease is refused while any prerelease is active. This protects
-`1.2.0-beta.3`, for example, from accidentally becoming `1.3.0-beta.1`. Advance the active
-prerelease with `bump:prerelease`. To retarget it deliberately, add
-`:allowPrereleaseRetarget=true` to a direct `preminor` task call.
+`patch`, `minor`, and `major` all finish a prerelease, so the command asks before it finishes
+one. In CI or a script, nobody can answer, so add `--finishPrerelease`.
 
-Add `:preid=rc` to a direct start command to use a different label. To switch the label of an
-active prerelease without changing its core version, use `:level=prerelease` with the new
-`:preid`; switching `1.2.0-alpha.7` to beta produces `1.2.0-beta.1`.
+You can use these levels with `box release bump` too. Use `prepatch` or `premajor` to start a
+prerelease for the next patch or major version. Add `alpha` or `rc` after the level if you
+want that label instead of `beta`.
 
-A prerelease is flagged as one on GitHub automatically, because the version contains a hyphen.
+The command will not start the next minor prerelease while another prerelease is active. This
+rule prevents an accidental change from `1.2.0-beta.3` to `1.3.0-beta.1`. Use `prerelease` to
+update the current prerelease. To change its target version on purpose, use
+`box release bump preminor --allowPrereleaseRetarget`.
 
-Every level, for reference:
+GitHub marks a version as a prerelease when the version contains a hyphen.
+
+Run these commands from the production branch, or from a branch listed in
+`prereleaseBranches` in `release.json`. A listed branch, such as `develop`, publishes
+prerelease versions only. See "Publish prereleases from develop" in the Gitflow guide below.
 
 | Level | What it does |
 | --- | --- |
-| `patch`, `minor`, `major` | Raise the version. On a prerelease, settle on the version it was leading up to. |
-| `prerelease` | Step an existing prerelease forward, `beta.3` to `beta.4`. |
-| `prepatch`, `preminor`, `premajor` | Start a prerelease. Uses `:preid=beta` unless you say otherwise. `preminor` refuses to retarget an active prerelease without `:allowPrereleaseRetarget=true`. |
-| `none` | Keep the version and just date the changelog. |
+| `patch`, `minor`, `major` | Changes the version. If the current version is a prerelease, this finishes it. Add a label, such as `minor beta`, to start a new prerelease instead. |
+| `prerelease` | Updates an active prerelease, such as `beta.3` to `beta.4`. |
+| `prepatch`, `preminor`, `premajor` | Starts a prerelease. The default label is `beta`. |
+| `none` | Keeps the version and dates the changelog. Use it when `box.json` already has the version you want to release. |
 
-### 4. Check and commit
+## Gitflow guide
+
+Gitflow uses branches for different stages of development:
+
+- `develop` collects completed features.
+- `release/<version>` prepares one release.
+- The production branch contains published releases.
+
+Set `branch` to the production branch. When you finish a Gitflow release, Gitflow creates its
+version tag. `release publish` uses that tag if it points to the current commit.
+
+`box release publish <level>` refuses to run on a `release/*` or `hotfix/*` branch and prints
+the steps below instead.
+
+### Use one command
+
+`box release gitflow` merges the release branch and publishes the package. Choose how to start:
+
+- On `develop`, run `box release gitflow minor`. For example, if box.json has version 1.1.0,
+  the command creates `release/1.2.0` before merging and publishing.
+- On an existing release branch, run `box release gitflow` if box.json already has a version
+  newer than production. Otherwise, include a level, such as `box release gitflow minor`.
+
+The command commits any version and release-note changes. It runs the tests on the release
+branch when tests are enabled. Then it merges into `develop` and the production branch.
+It builds and publishes from production, pushes both branches, and deletes the release branch.
+Use `--keepBranch` to keep the release branch. Nothing is pushed until the build passes.
+
+For a hotfix, create `hotfix/1.2.1` from production and commit the fix. Then run
+`box release gitflow` on that branch. Without a level, it uses the version in box.json if that
+version is newer than production. Otherwise, it uses `patch`. If box.json has a prerelease,
+such as `1.2.0-beta.2`, it uses `prerelease` and publishes `1.2.0-beta.3`. Run
+`box release gitflow patch` to finish the prerelease instead. It asks first. The command
+merges into both `develop` and production. If another release branch is open, use
+`--keepBranch` to keep the hotfix branch. After publishing, merge the hotfix into the open release branch yourself. If the
+hotfix branch was already deleted, merge production into the release branch to include the fix.
+
+If a merge has conflicts, the command cancels that merge. Switch to the branch named in the
+error, merge the release or hotfix branch into it, fix the conflicts, and commit. Then switch
+back to the release or hotfix branch and run `box release gitflow` without a level.
+
+### Publish prereleases from develop
+
+To publish alpha or beta versions from `develop` while the production branch stays stable, add
+`"prereleaseBranches": ["develop"]` to `release.json` and set `requires` to `3.6.0` or newer.
+Then run these on `develop`:
 
 ```
-git status
-git diff -- box.json CHANGELOG.md
-git add box.json CHANGELOG.md
-git diff --staged
-git commit -m "Release 1.0.1"
-git push origin <current-branch>
+box release publish preminor alpha   # start:  2.0.0 -> 2.1.0-alpha.1
+box release publish prerelease       # update: 2.1.0-alpha.1 -> 2.1.0-alpha.2
+box release publish                  # publish the prerelease already in box.json
 ```
 
-Replace `CHANGELOG.md`, `1.0.1`, and `<current-branch>` with the values for your project.
+Each command commits the version on `develop`, builds, publishes, tags the commit, and pushes
+`develop` and the tag. A stable level on `develop` stops. To release the stable version, write
+its notes under `[Unreleased]` and run `box release gitflow minor` on `develop`. It creates
+`release/2.1.0`, merges, and publishes `2.1.0` from production.
 
-**Using GitKraken or another Git GUI?** Review the changed `box.json` and changelog, stage only
-those release files, review the staged changes, commit them as `Release 1.0.1`, and then push
-the current branch. Those are the GUI equivalents of the commands above.
+### Use GitKraken
 
-- `git status` lists changed and untracked files.
-- `git diff` shows the unstaged version and changelog edits for review.
-- `git add` selects exactly those files for the next commit.
-- `git diff --staged` previews exactly what the commit will contain.
-- `git commit` records that snapshot in your local repository; it does not upload anything.
-- `git push` sends the commit to the named branch on the `origin` remote.
+GitKraken's **Finish release** action merges the release branch into production and `develop`.
+It also creates the tag. In **Preferences > Gitflow**, set the tag prefix to match `tagPrefix`
+in `release.json`. The usual prefix is `v`. See the
+[GitKraken Gitflow documentation](https://help.gitkraken.com/gitkraken-desktop/git-flow/).
 
-Using explicit `git add` is intentional. `git commit -am` skips untracked files, which can make
-a commit look complete when a new release file was left out.
+1. Start a release in GitKraken. It creates `release/1.2.0` from `develop`.
+2. On `release/1.2.0`, run `box release bump minor`. Review `box.json` and the changelog.
+   Commit those files with the message `Release 1.2.0`.
+3. Optional: run `box release test` and `box release publish --dryRun` on the release branch.
+   The practice run warns that the real release must run from the production branch.
+4. Select **Finish release**. GitKraken merges both branches and creates `v1.2.0`.
+5. Push production and `develop`. Check out the updated production branch.
+6. Run `box release publish`. It uses `v1.2.0` at the current commit. It runs the tests, builds
+   the package, publishes it, pushes the tag if needed, and creates the GitHub Release.
 
-### 5. Rehearse (recommended the first few times)
+If GitHub Actions publishes when you push a tag, push the tag and let the workflow run. Skip
+step 6 in that case.
 
-```
-box run-script release:dryrun
-```
+A hotfix works the same way on a `hotfix/<version>` branch. It usually changes the patch
+version. During a prerelease, it usually updates the prerelease, such as `beta.2` to `beta.3`.
 
-Runs the checks and the full build, then prints exactly what it would publish, tag, and push.
-Nothing leaves your machine. You can rehearse from a Gitflow `release/*` branch; the command
-warns that the real release must still run from the configured production branch.
+If you select **Finish** before you change the version, production gets `v1.2.0` while
+`box.json` still has the old version. Check out production and run `box release publish`. It
+offers to fix this and publish `1.2.0`. Answer `y`. See
+[Mistakes box release can fix](#mistakes-box-release-can-fix).
 
-### 6. Release
+### Use the `git-flow` extension
 
-Start a test server first, unless `runTests` is off:
-
-```
-box run-script release
-```
-
-That runs the checks, lines up with the remote, runs the tests, builds and verifies the
-package, publishes it, tags the version, and creates the GitHub Release.
-
-## Gitflow cheat sheet
-
-In Gitflow, `develop` collects features, `release/<version>` prepares a release, and the
-production branch records published releases. A finished release must reach both production
-and `develop`. The build kit's `branch` setting always names production.
-
-The branch order is the important part:
-
-1. Create the release branch from an up-to-date `develop`.
-2. While checked out on the release branch, bump the version and commit the version and
-   changelog changes. **Do not run the bump on `develop` before creating the branch.**
-3. Test and rehearse on the release branch.
-4. Finish the release by merging it into both production and `develop`.
-5. Publish from production, using the command that matches whichever tool created the tag.
-
-See Atlassian's
-[Gitflow workflow guide](https://www.atlassian.com/git/tutorials/comparing-workflows/gitflow-workflow/)
-for the branch model.
-
-### Plain Git or pull requests
-
-This path lets the build kit create the tag. The example releases `1.2.0`; substitute your
-version and production branch name.
-
-1. Start from an up-to-date `develop` branch:
-
-   ```
-   git switch develop
-   git pull --ff-only origin develop
-   git switch -c release/1.2.0
-   ```
-
-2. You are now on `release/1.2.0`. Finalize the notes and run the appropriate bump here, not
-   on `develop`:
-
-   ```
-   box run-script bump:minor
-   git diff -- box.json CHANGELOG.md
-   git add box.json CHANGELOG.md
-   git diff --staged
-   git commit -m "Release 1.2.0"
-   ```
-
-   Push the preparation branch with:
-
-   ```
-   git push -u origin release/1.2.0
-   ```
-
-3. Test and rehearse on the release branch:
-
-   ```
-   box run-script test:engines
-   box run-script release:dryrun
-   ```
-
-4. Merge `release/1.2.0` into both the production branch and `develop`. Use pull requests when
-   your repository requires review. Do not delete the release branch until both merges land.
-
-5. Check out the updated production branch and publish:
-
-   ```
-   git switch main
-   git pull --ff-only origin main
-   box run-script release:check
-   box run-script release
-   ```
-
-6. After the publish succeeds and both merges are present, delete the release branch locally
-   and remotely if your pull-request host did not already do so.
-
-A Gitflow hotfix starts from production instead of `develop`, usually bumps the patch version,
-and is also bumped on its `hotfix/<version>` branch before being merged into production and
-`develop`.
-
-### Using GitKraken
-
-GitKraken's **Finish release** action merges the release into production and `develop` and
-always creates a tag. It does not offer the command-line extension's no-tag finish option.
-Configure the version-tag prefix under **Preferences > Gitflow** to match `tagPrefix` in
-build/build.json; the usual value is `v`. See GitKraken's
-[Gitflow documentation](https://help.gitkraken.com/gitkraken-desktop/git-flow/).
-
-1. Create `release/1.2.0` from `develop` in GitKraken.
-2. On `release/1.2.0`, run `box run-script bump:minor`, review the files, and commit them.
-3. Test and run `box run-script release:dryrun` on the release branch.
-4. Use **Finish release**. GitKraken merges both branches and creates `v1.2.0`.
-5. Push production, `develop`, and `v1.2.0`, then check out the updated production branch.
-6. Choose one publisher:
-   - If the tag push triggers the supplied GitHub Actions workflow, let that workflow publish.
-   - To publish locally, run `box run-script release:existing-tag`.
-
-`release:existing-tag` runs the normal checks, tests, package build, ForgeBox publish, and
-GitHub Release creation, but it does not create, move, or push the tag. It refuses unless the
-expected tag points exactly at the checked-out production commit. Do not run the ordinary
-`box run-script release` after GitKraken finishes; that command owns tag creation and therefore
-rejects an existing tag.
-
-### Using the `git-flow` extension
-
-The commands below use the extension's
-[documented release `finish` behavior](https://github.com/nvie/gitflow/blob/develop/git-flow-release)
-and its `-n` no-tag option.
-
-Set its version-tag prefix to the build kit's `tagPrefix` once. The default here is `v`:
+Set the extension's version tag prefix to match `tagPrefix`:
 
 ```
 git config gitflow.prefix.versiontag v
 ```
 
-Choose exactly one of these finish paths so only one tool owns the tag:
+Then:
 
-- **Publish locally with the build kit:** run `git flow release finish -n 1.2.0` so Gitflow
-  performs both merges without tagging. Push production and `develop`, switch to production,
-  then run `box run-script release`; the build kit creates and pushes `v1.2.0`.
-- **Let Gitflow create the tag:** run the normal `git flow release finish 1.2.0`, then push
-  production, `develop`, and `v1.2.0`. Either let the tag-triggered GitHub Actions workflow
-  publish it or switch to production and run `box run-script release:existing-tag` locally.
+```
+git flow release start 1.2.0
+box release bump minor
+git add box.json CHANGELOG.md
+git commit -m "Release 1.2.0"
+git flow release finish 1.2.0        # merges both branches and creates v1.2.0
+git push origin main develop
+git switch main
+box release publish                  # uses v1.2.0 and pushes it
+```
 
-Never run the normal tagging form of `git flow release finish` and then run the ordinary
-`box run-script release` command. Both would try to own the same tag, and the ordinary command
-correctly refuses.
+`git flow release finish -n` finishes without a tag. In that case `box release publish`
+creates the tag itself.
 
-### If the release tag already exists before Finish
+If you run `git flow release finish` or `git flow hotfix finish` before `box release bump`,
+run `box release publish` on production. It offers to fix the tag and publish the version.
 
-First find out whether the tag is only local or has already been shared:
+### Use plain Git or pull requests
+
+1. Create `release/1.2.0` from an updated `develop`.
+2. On the release branch, run `box release bump minor`, then commit and push the branch.
+3. Merge the release branch into production and `develop`, with pull requests when needed.
+4. Check out the updated production branch and run `box release publish`. The command creates
+   and pushes the tag.
+
+### Handle a tag that exists before Finish
+
+First check whether the tag exists only on your computer or was pushed to origin:
 
 ```
 git fetch --tags origin
@@ -288,58 +246,114 @@ git show --no-patch --decorate v1.2.0
 git ls-remote --tags origin refs/tags/v1.2.0
 ```
 
-- If both finish merges already landed and `v1.2.0` points at production `HEAD`, do not Finish
-  again. Push any unpushed branches and tag, then use `release:existing-tag` or the tag workflow.
-- If the required merges have not landed, merge the release into production and `develop`
-  manually or through pull requests so no tool tries to recreate the tag. The tag must resolve
-  to the final production `HEAD` before `release:existing-tag` will publish it.
-- If the tag is an accidental, local-only tag that has never been published or consumed,
-  delete that local tag and then let GitKraken Finish. In GitKraken, right-click the tag and
-  choose **Delete locally**; at the command line use `git tag -d v1.2.0`.
-- If the tag is on the remote, has already been published, or points at a different commit,
-  do not silently delete or move it. The version may already be claimed. Verify the release
-  history and either choose a new version or coordinate an intentional repair.
+- If both merges are complete and `v1.2.0` points to production `HEAD`, do not run Finish
+  again. Push any branches that still need to be pushed, and then run `box release publish`.
+- If a merge is missing, merge the release into production and `develop` by hand or with pull
+  requests. The tag must point to the final production `HEAD` before `box release publish` can
+  use it.
+- If the tag points to production `HEAD`, but `box.json` still has the old version, the Finish
+  ran before the version change. Run `box release publish` and answer `y` when it offers to fix
+  it. See [Mistakes box release can fix](#mistakes-box-release-can-fix).
+- If the tag was created by mistake and exists only on your computer, delete it before using
+  GitKraken Finish. In GitKraken, right-click the tag and select **Delete locally**. On the
+  command line, run `git tag -d v1.2.0`.
+- If the tag is on origin, was already published, or points to another commit, do not delete
+  or move it without checking. The version may already be in use. Review the release history.
+  Use a new version or plan a specific repair with your team.
 
-## Already tested and deliberately skipping the release test run?
+## Mistakes box release can fix
+
+box release checks for these mistakes before it changes anything:
+
+- **You finished a release or hotfix before you changed the version.** Production has a tag,
+  such as `v1.2.0`, but `box.json` still has the old version. `box release publish` and
+  `box release gitflow` show the steps that fix it and ask whether to do them. If you answer
+  `y`, box release creates `release/1.2.0` or `hotfix/1.2.1` from production and deletes the
+  local tag. Then it changes the version, merges into both branches, publishes, and pushes. In CI
+  or a script, add `--fixTag` to do this without the question. It does not offer the fix when
+  the tag is already on `origin`.
+- **`develop` got new notes while a release or hotfix branch was open.** `box release gitflow`
+  keeps the new notes under `[Unreleased]` on `develop` and removes the notes that the release
+  published.
+- **The changelog is the only file with a merge conflict.** `box release gitflow` combines both
+  versions.
+- **A Git GUI already created the tag.** `box release publish` uses it and pushes the tag and
+  the production branch if needed.
+- **A release stopped after publishing.** Run `box release resume`. See
+  [Finish a release after a failure](#finish-a-release-after-a-failure).
+
+## Test on more than one engine
 
 ```
-box run-script release:skip-tests
+box release test
 ```
 
-Same as `release`, but skips the test suite and says so loudly. The older
-`box run-script release:hotfix` name remains as an alias. Neither command creates, merges, or
-finishes a Gitflow hotfix branch.
+If `release.json` lists engines, the command tests each one in turn. It keeps going if an
+engine fails and reports failures at the end. If no engines are listed, it runs the tests once
+against the test server. When tests fail, it names each failed test and its suite.
 
-## If something fails partway
+If `release.json` sets `testCommand`, such as `run-script test`, the command runs
+`box run-script test` in the project root instead. It needs no server, and it does not use
+engines.
 
-Everything that can stop a release happens **before** anything is published. If a step fails
-**after** publishing, do not run the release again: the version is already out, so the checks
-will refuse. The failure message prints the exact commands to finish by hand.
+The tests stop after the first spec file with a failure only if `tests/runner.cfm` passes
+`eagerFailure` to TestBox. See "Stop the tests at the first failure" in the commandbox-release
+README.
 
-To finish the tag and GitHub Release when the tag was not created yet:
-
-```
-box task run taskFile=build/Release.cfc target=github :version=1.0.1
-```
-
-If the failure message says the tag was already pushed, publish that existing tag instead:
+## Skip tests that already ran
 
 ```
-box task run taskFile=build/Release.cfc target=github :version=1.0.1 :existingTag=true
+box release publish --skipTests
 ```
+
+This skips the test suite and prints a clear warning.
+
+## Run a command before publishing
+
+If `release.json` sets `hooks.beforePublish`, the release runs that CommandBox command after
+the build passes and before it publishes or pushes anything. If the command fails, nothing is
+published. A practice run shows the command without running it. To release without it, run:
+
+```
+box release publish --skipHooks
+```
+
+See "Run a command before publishing" in the commandbox-release README.
+
+## Finish a release after a failure
+
+All checks that can stop a release run before publishing. A later step can still fail after a
+package was published. Do not run the full release again in that case. The version is already
+published, so the checks will stop. Run:
+
+```
+box release resume
+```
+
+This command creates a missing tag, pushes a local tag if needed, and creates the GitHub
+Release from the zip in `.artifacts`. Run `box release notes 1.0.1` to read the notes for that
+version.
 
 ## Common problems
 
-| Message | What it means |
+| Message | How to fix it |
 | --- | --- |
-| `You have uncommitted changes` | Commit or stash first. The release refuses so the forced checkout cannot throw work away. |
-| `No answer from the test server` | Start your server, or set `runTests` to false in build.json. |
-| `Could not find the GitHub CLI` | Install it, then **open a new terminal**. A terminal keeps the PATH it started with. |
-| `Permission denied (publickey)` | git cannot sign in to your remote. Add your SSH key on GitHub, or switch the remote to HTTPS. |
-| `has no "## [1.0.1]" section` | Run a `bump:` command to move your notes into a dated section. |
-| `The "## [Unreleased]" section is empty` | Write your release notes first. Nothing was changed. |
-| `is not a prerelease, so there is nothing to step forward` | Use `bump:beta` to start one, not `bump:prerelease`. |
-| `is already a prerelease, so preminor was stopped` | Use `bump:prerelease`, or add `:allowPrereleaseRetarget=true` when retargeting is deliberate. |
-| `Tag v1.0.1 already exists` | That version is already released. Raise the version. |
-| `Tag v1.0.1 already exists on origin` | Fetch tags and choose a version that has not already been published. |
-| `Tag v1.0.1 does not point at the checked-out commit` | A tag-triggered build checked out the wrong source. Check the workflow ref and version. |
+| `Command "release" cannot be resolved` | Install the module with `box install commandbox-release`. |
+| `This project requires commandbox-release X or newer` | Run `box update commandbox-release --system`. |
+| `You have uncommitted changes` | Commit or stash the changes first. The release will not replace uncommitted work. |
+| `You are on a Gitflow release branch` | Run `box release bump`, commit, finish the release, and publish from the production branch. |
+| `Tag v1.2.0 is on this commit, but box.json still has version 1.1.0` | The Finish ran before the version change. Answer `y` when the command offers to fix it, or add `--fixTag`. |
+| `The test server ... did not answer` | Start the server, or set `runTests` to `false` in release.json. |
+| `The test command failed: box ...` | Read the output above the error. Fix the tests and commit, then run the release again. |
+| `Could not find the GitHub CLI` | Install it and open a new terminal. A terminal uses the PATH value from when it started. |
+| `Permission denied (publickey)` | Git cannot sign in to the remote. Add your SSH key to GitHub, or use an HTTPS remote. |
+| `does not have a "## [1.0.1]" section` | Run `box release bump` to move the notes into a dated section, or use `box release publish patch`. |
+| `The "## [Unreleased]" section is empty` | Write at least one release note. No files were changed. |
+| `is not a prerelease` | Use `publish minor beta` or `bump preminor beta` to start a prerelease. |
+| `The package is missing box.json` or `ModuleConfig.cfc` | A pattern in the box.json `ignore` list matches a required file. Fix the list. |
+| The `box.json` ignore list is empty after `box install` | An install script runs `package set ignore`, such as the ColdBox template's postInstall script. `box release check` names it. Run `box release init` and answer `y` to remove the template script. Change any other script by hand. Then run `box release init --yes` to add the patterns again. |
+| `The package contains node_modules` or `The package is ... MB` | The zip includes Node.js dependencies or is larger than 50 MB. Run `box release init --yes` to add missing recommended ignore patterns. Add any other large folders your package does not need to the `box.json` ignore list, such as uploads or media. The package already leaves out `coldbox/`, `modules/`, and `testbox/`. These warnings do not stop the build. |
+| `Tag v1.0.1 already exists on origin` | That version was already released. Use a new version. |
+| `Tag v1.0.1 points to a different commit on origin` | The local and remote tags point to different commits. Do not move the published tag. Check the release history or use a new version. |
+| `tag v1.0.1 is local only` | No action is needed. `box release publish` pushes the tag before creating the GitHub Release. |
+| `Version X is committed locally and nothing was published` | Fix the reported problem, and then run `box release publish` without a level. |

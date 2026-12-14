@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+* The release process now uses the [commandbox-release](https://github.com/homestar9/commandbox-release) CommandBox module instead of the build kit in `build/`. See `RELEASE.md`.
+
 ## [2.3.0] - 2026-08-25
 
 ### Changed
