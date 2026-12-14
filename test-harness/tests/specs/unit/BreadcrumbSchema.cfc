@@ -205,6 +205,39 @@ component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
 
 			} );
 
+			describe( "isSafeLink", function(){
+
+				it( "accepts a path, a fragment and a web address", function(){
+					for ( var link in [ "/posts", "posts", "./posts", "posts/12:30", "/a?time=12:30", "index.cfm?event=mymodule:pages.index", "##top", "?page=2", "//cdn.example.org/x", "http://example.com/", "HTTPS://example.com/" ] ) {
+						expect( model.isSafeLink( link ) ).toBeTrue( "[#link#] should be safe" );
+					}
+				} );
+
+				it( "rejects an empty link and any other scheme", function(){
+					var links = [
+						"",
+						"   ",
+						"javascript:alert(1)",
+						"JavaScript:alert(1)",
+						"  javascript:alert(1)",
+						"java" & chr( 9 ) & "script:alert(1)",
+						"java" & chr( 10 ) & "script:alert(1)",
+						chr( 1 ) & "javascript:alert(1)",
+						"data:text/html,<script>alert(1)</script>",
+						"vbscript:msgbox(1)",
+						"mailto:someone@example.com",
+						"tel:+15555550100",
+						// a raw event name is not a link: pass event.buildLink() to push()
+						"mymodule:pages.index"
+					];
+
+					for ( var link in links ) {
+						expect( model.isSafeLink( link ) ).toBeFalse( "[#link#] should not be safe" );
+					}
+				} );
+
+			} );
+
 			describe( "@id", function(){
 
 				it( "follows the page address", function(){

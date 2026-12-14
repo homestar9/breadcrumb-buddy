@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **`schemaBaseUrl`** setting, default `""`. Your site's public origin, used by `schema()` and `renderSchema()` when no `baseUrl` is passed. It is app-scoped: a module contribution that declares it gets the "this is app-scoped" warning.
 * The stock template prints a crumb with an empty or missing link as text, with no `<a>`, wherever it sits in the trail. It used to link every crumb but the last.
 
+* **`breadcrumbs().isSafeLink( link )`** tells whether a link is safe to print as a link: it is not empty, and it has no scheme other than `http` or `https`. The stock template now uses it, so a crumb whose link is `javascript:alert(1)` is printed as text. Encoding alone did not stop that link from running on a click. A crumb with a `mailto:` or `tel:` link is printed as text too. A path, a `//host` address, a `#fragment` and a full `http(s)` address are linked as before. Your own template is not covered unless it calls `isSafeLink()` itself.
+
 ### Changed
 
 * `BreadcrumbTrail` no longer injects `coldbox:RequestService`. It was only used to fill in the empty link.

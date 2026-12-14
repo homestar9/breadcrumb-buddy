@@ -222,6 +222,19 @@ component
     }
 
     /**
+     * isSafeLink
+     * Whether a crumb's link is safe to print as a link: not empty, and with no scheme
+     * other than http or https. The stock template uses it, and your own template can too:
+     * `breadcrumbs().isSafeLink( item.link )`. The rule lives in BreadcrumbSchema.isSafeLink(),
+     * so the visible trail and the structured data cannot disagree.
+     *
+     * @link (string) The link to test
+     */
+    boolean function isSafeLink( required string link ) {
+        return variables.schemaBuilder.isSafeLink( arguments.link );
+    }
+
+    /**
      * register
      * Registers a breadcrumb rule at runtime (e.g. from a module's onLoad or a
      * handler). Runtime rules win over all configured rules; last registration wins.

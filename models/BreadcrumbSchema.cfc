@@ -111,7 +111,7 @@ component
      *   on `base`, so the data names one address whichever host served the request. With no
      *   `base` it is left alone.
      * - A full http(s) address on another site, and a protocol-relative "//host" one, are left alone.
-     * - Any other scheme ("mailto:", "javascript:"), a bare "#fragment" and a bare "?query" give "".
+     * - A link that is not safe to follow (isSafeLink()), a bare "#fragment" and a bare "?query" give "".
      * - A path ("/x", "x", "./x") is rooted and put on `base`, or else on the request's
      *   origin. With neither known it gives "": a relative address is never returned.
      *
@@ -122,7 +122,7 @@ component
     private string function absoluteUrl( required string url, required string base, required string origin ) {
         var value = trim( arguments.url );
 
-        if ( !len( value ) ) {
+        if ( !isSafeLink( value ) ) {
             return "";
         }
 
@@ -138,7 +138,8 @@ component
             return value;
         }
 
-        if ( reFind( "^([a-zA-Z][a-zA-Z0-9+.\-]*:|[##?])", value ) ) {
+        // a bare fragment or query is not a page, and neither is "http:" with no host
+        if ( reFind( "^([##?]|[^/?##]*:)", value ) ) {
             return "";
         }
 
@@ -148,6 +149,33 @@ component
         }
 
         return root & "/" & reReplace( value, "^\.?/", "" );
+    }
+
+    /**
+     * isSafeLink
+     * Whether a link is safe to print as a link: it is not empty, and it has no scheme
+     * other than http or https. So a path, a "//host" address, a "#fragment" and a full
+     * http(s) address are safe, and "javascript:", "data:", "mailto:" and "tel:" are not.
+     *
+     * This is an allow-list on purpose. Encoding a link for an attribute does not stop
+     * "javascript:alert(1)", which is a legal attribute value and runs on a click.
+     *
+     * Whitespace and control characters are dropped before the test, because a browser
+     * drops them too: "java<tab>script:" runs as "javascript:". A colon before the first
+     * "/", "?" or "#" marks a scheme.
+     *
+     * @link (string) The link to test
+     */
+    boolean function isSafeLink( required string link ) {
+        var value = reReplace( arguments.link, "[[:cntrl:][:space:]]", "", "all" );
+
+        if ( !len( value ) ) {
+            return false;
+        }
+        if ( !reFind( "^[^/?##]*:", value ) ) {
+            return true;
+        }
+        return reFindNoCase( "^https?:", value ) > 0;
     }
 
     /**

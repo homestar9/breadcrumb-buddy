@@ -368,6 +368,29 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
                 expect( anchor.attr( "href" ) ).toBe( link );
             } );
 
+            it( "prints a crumb whose link is not a web address as text", function() {
+
+                var doc = jSoup.parse( model.render( breadcrumbs = [
+                    { "name": "Script", "link": "javascript:alert(1)" },
+                    { "name": "Tabbed", "link": "java" & chr( 9 ) & "script:alert(1)" },
+                    { "name": "Mail", "link": "mailto:someone@example.com" },
+                    { "name": "Path", "link": "/posts" },
+                    { "name": "Host", "link": "//cdn.example.org/x" },
+                    { "name": "Full", "link": "https://example.com/x" },
+                    { "name": "Current", "link": "" }
+                ] ) );
+                var items = doc.select( "ol.breadcrumb li.breadcrumb-item" );
+
+                expect( items ).toHaveLength( 7 );
+                expect( items.get( 0 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 0 ).text() ).toBe( "Script" );
+                expect( items.get( 1 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 2 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 3 ).select( "a" ).first().attr( "href" ) ).toBe( "/posts" );
+                expect( items.get( 4 ).select( "a" ).first().attr( "href" ) ).toBe( "//cdn.example.org/x" );
+                expect( items.get( 5 ).select( "a" ).first().attr( "href" ) ).toBe( "https://example.com/x" );
+            } );
+
             it( "returns the trail as BreadcrumbList data", function() {
 
                 var context = controller.getRequestService().getContext();

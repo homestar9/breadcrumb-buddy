@@ -123,6 +123,10 @@ breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationH
   `encodeForHtml()` (links too: BoxLang has no `encodeForHtmlAttribute()` without bx-esapi), the JSON-LD with `serializeJSON()` plus `<` written as
   its `\u003c` escape (so a name holding `</script>` cannot close the tag). Never encode inside a rule or in `push()`.
 - `schemaBaseUrl` is app-scoped, like `throwOnError`.
+- **One rule decides whether a link may be printed as a link:** `BreadcrumbSchema.isSafeLink()`, exposed to
+  templates as `breadcrumbs().isSafeLink()`. It is an ALLOW-list (no scheme, or http/https), because
+  encoding does not stop `javascript:`. The stock template and the JSON-LD both call it; do not add a
+  second copy of the test anywhere.
 
 **Per-module settings (v2.1.0) — the invariant is: a module can never change what the APP does.**
 

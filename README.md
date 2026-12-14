@@ -235,6 +235,18 @@ trail.parent( "home" )           // Home, linked
 
 In your own template, `len( item.link )` tells you whether a crumb has a link.
 
+**Links from stored data.** A link built with `event.buildLink()` is always safe. A link that comes from text a person typed, such as a page's "external link" field, might be `javascript:alert(1)`, and encoding does not stop that from running on a click. The stock template prints a crumb as a link only when its link is a path, a `//host` address, a `#fragment`, or starts with `http:` or `https:`. Any other crumb, `mailto:` and `tel:` included, is printed as text. Your own template is not covered unless it asks the same question:
+
+```cfc
+<cfif breadcrumbs().isSafeLink( item.link )>
+    <a href="#encodeForHtml( item.link )#">#encodeForHtml( item.name )#</a>
+<cfelse>
+    #encodeForHtml( item.name )#
+</cfif>
+```
+
+`isSafeLink()` is false for an empty link too, so it is the only test a template needs.
+
 - **trail.parent( eventName )**:
   - Prepends crumbs from another event (e.g., `parent("posts.index")`).
   - You may use aliases here (e.g., `parent("home")`).
