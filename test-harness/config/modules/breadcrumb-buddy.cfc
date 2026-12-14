@@ -133,6 +133,14 @@ component {
                         .push( "Global Reports", event.buildLink( "testmodule/reports" ) );
                 },
 
+                // A label that is not a page, in the middle of a trail, then the current
+                // page. Neither is given a link, so neither may come out with one.
+                "sections.page" = function( trail, event, rc, prc ) {
+                    trail.parent( "home" )
+                        .push( "Section" )
+                        .push( "Current Page", "" );
+                },
+
                 // Rule that always fails: exercises logging + throwOnError behavior
                 "boom.index" = function( trail, event, rc, prc ) {
                     throw( type = "Boom", message = "This breadcrumb rule always fails" );

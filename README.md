@@ -21,6 +21,8 @@ This module was inspired from the very well thought out [Laravel-Breadcrumbs](ht
 - **Recursive Hierarchies**: Supports dynamic page hierarchies (e.g., `Home > Category > Subcategory > Page`).
 - **Module Friendly**: Other modules can ship their own breadcrumb rules, and your app always has the final say.
 - **Plug-and-Play**: Minimal configuration, easy to override.
+- **Structured Data**: One call prints the same trail as schema.org `BreadcrumbList` JSON-LD for search engines.
+- **Safe Output**: The stock template encodes every name and link.
 - **Mixin Convenience**: Easy access in your handlers, layouts, or views simply by calling `breadcrumbs()`
 - **100% Gluten-Free**: No dependencies, no bloat. 💪
 
@@ -68,6 +70,7 @@ This adds the module to your ColdBox app under `modules/breadcrumb-buddy`, by co
 - **throwOnError**: When `true`, an error inside one of your rules is rethrown so you see it right away. When `false` (the default), the error is logged and the page keeps rendering. This also controls what a stopped parent chain does — see **maxParentDepth** below. Tip: turn this on in development.
 - **cacheTrailsPerRequest**: When `true` (the default), each event's trail is built once per request and reused. One page often asks for the same trail more than once, such as a visible bar plus a `BreadcrumbList` JSON-LD node, and your rule's inputs do not change between the handler finishing and the page rendering. Callers get a copy, so editing the array you get back cannot change what the next caller sees. Set it to `false` if a rule must run on every call.
 - **maxParentDepth**: How many parents a trail may climb before it gives up (default: `10`). This is a backstop; a real trail is only a few levels deep.
+- **schemaBaseUrl**: Your site's public origin, such as `https://example.com` (default: `""`). Used only by `schema()` and `renderSchema()`. See [Structured Data](#structured-data-json-ld).
 - **events**: Struct of event names (or regex patterns) to breadcrumb rules (closures).
 - **aliases**: Map of shorthand names to event names that can be used when making `parent()` calls. (e.g., `home: main.index`).
 
@@ -87,6 +90,8 @@ settings = {
     "maxParentDepth": 10,
     // build each event's trail once per request and reuse it
     "cacheTrailsPerRequest": true,
+    // your site's public origin, for schema() and renderSchema()
+    "schemaBaseUrl": "",
     // Event-Based breadcrumb rules
     "events" = {
         "main.index": function( trail, event, rc, prc ) {
@@ -218,8 +223,29 @@ Each rule closure receives a `trail` object with methods to build breadcrumbs:
 
 - **trail.push( name, link )**:
   - Adds exactly one literal crumb. Never resolves aliases or events — what you push is what you get.
-  - `name`: Text (e.g., "Home Page").
-  - `link`: Optional URL.
+  - `name`: Plain text (e.g., "Home Page"). Do not encode it yourself. The stock template encodes it for HTML, and the structured data needs it as it is.
+  - `link`: Optional URL. Leave it out, or pass `""`, for a crumb with no link: the current page, or a label that is not a page. The crumb is stored with `"link": ""`, and the stock template prints it as text.
+
+```cfc
+trail.parent( "home" )           // Home, linked
+    .push( "Admin" )             // a label, not a page: no link
+    .push( "Users", event.buildLink( "admin/users" ) )
+    .push( prc.user.getName() ); // the current page: no link
+```
+
+In your own template, `len( item.link )` tells you whether a crumb has a link.
+
+**Links from stored data.** A link built with `event.buildLink()` is always safe. A link that comes from text a person typed, such as a page's "external link" field, might be `javascript:alert(1)`, and encoding does not stop that from running on a click. The stock template prints a crumb as a link only when its link is a path, a `//host` address, a `#fragment`, or starts with `http:` or `https:`. Any other crumb, `mailto:` and `tel:` included, is printed as text. Your own template is not covered unless it asks the same question:
+
+```cfc
+<cfif breadcrumbs().isSafeLink( item.link )>
+    <a href="#encodeForHtml( item.link )#">#encodeForHtml( item.name )#</a>
+<cfelse>
+    #encodeForHtml( item.name )#
+</cfif>
+```
+
+`isSafeLink()` is false for an empty link too, so it is the only test a template needs.
 
 - **trail.parent( eventName )**:
   - Prepends crumbs from another event (e.g., `parent("posts.index")`).
@@ -332,6 +358,47 @@ Need full control for a single page? Skip the rules and pass the crumbs straight
     { "name": "Something Special", "link": "" }
 ] )#
 ```
+
+## Structured Data (JSON-LD)
+
+Search engines read a page's breadcrumbs from schema.org `BreadcrumbList` data. Breadcrumb-Buddy builds it from the same trail your visitors see. Print it anywhere in your layout:
+
+```cfc
+#breadcrumbs().renderSchema( baseUrl = "https://example.com", pageUrl = prc.canonicalUrl )#
+```
+
+```html
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","@id":"https://example.com/posts/123#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://example.com/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://example.com/posts"},{"@type":"ListItem","position":3,"name":"My Post"}]}</script>
+```
+
+There are two methods, and they take the same arguments:
+
+- **`renderSchema()`** returns the `<script>` tag, ready to print. It returns an empty string when the trail has no named crumbs.
+- **`schema()`** returns the `BreadcrumbList` as a struct with no `@context`, for a site that builds its own JSON-LD `@graph`. It returns an empty struct when the trail has no named crumbs.
+
+| Argument | What it does |
+|---|---|
+| `eventName` | The event to build the trail for. Defaults to the current event. |
+| `breadcrumbs` | An array of `{ name, link }` crumbs to use in place of the generated trail, as in `render()`. |
+| `baseUrl` | Your site's public origin. Defaults to the `schemaBaseUrl` setting. |
+| `pageUrl` | The page's own address. It becomes the data's `@id` (`{pageUrl}#breadcrumb`). Leave it out and there is no `@id`. |
+
+Set `schemaBaseUrl` once and the call needs no arguments:
+
+```cfc
+#breadcrumbs().renderSchema()#
+```
+
+How the data is built:
+
+- A crumb with no link has no `item`. Search engines read that as the page itself, which is what you want for the last crumb.
+- A crumb with an empty name is skipped (an icon-only Home crumb, say), and the rest are numbered from 1.
+- Every `item` is a full address. A link on your site is rebuilt on `baseUrl`, so the data names one address whatever host served the request: a dev port, a proxy name, `www` or no `www`. A link to another site is left alone. With no `baseUrl`, a path such as `/posts` is put on the request's own origin.
+- A link that is not a web address (`mailto:`, `javascript:`, `#top`) gets no `item`.
+- Names are written as plain text and are not HTML-encoded. The tag is safe to print: a name that holds `</script>` cannot close it.
+- With the default `cacheTrailsPerRequest`, calling `render()` and `renderSchema()` on one page runs your rule once.
+
+If you serialize the struct from `schema()` yourself, your engine's `serializeJSON()` decides how values are written.
 
 ## Rule Examples
 
@@ -486,6 +553,16 @@ Crumbs:
 ### More Examples
 
 Check out the sample application in the `test-harness` folder.
+
+## Upgrading to 3.0
+
+**A crumb pushed with no link now has an empty link.** Before 3.0, `trail.push( "Name" )` stored your app's root address as the link, so the crumb looked like a link to the home page. It now stores `""`.
+
+1. Search your rules for `push()` calls with one argument, or with `""` as the link. If you relied on one linking to the home page, pass the link: `trail.push( "Home", event.buildLink( "" ) )`. Calls to `trail.parent( "home" )` and other aliases are not affected.
+2. If you have your own breadcrumb template and it prints `<a href="#item.link#">` for every crumb, print a crumb with an empty link as text instead. Otherwise it gets `href=""`.
+3. If your template compares a link with the app's root address to find the crumbs with no link, test for an empty link instead. `len( item.link ) && item.link != event.buildLink( "" )` works on both 2.x and 3.x.
+
+**The stock template now encodes names and links.** A name that holds markup on purpose, such as an icon, is printed as text. Use your own template, named with the `view` setting, to print markup. If you copied the stock template only to add `encodeForHtml()`, you can delete your copy.
 
 ## Roadmap
 

@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-13
+
+### BREAKING
+
+* **A crumb pushed with no link now has an empty link.** `trail.push( "Name" )` and `trail.push( "Name", "" )` used to store the app's root address as the link, so nothing could tell "this crumb has no link" from "this crumb links to the home page". Templates and structured data had to guess by comparing each link with the app root, and a crumb that really linked home looked the same. The link is now stored exactly as given, and `len( crumb.link )` is the one test for it. What to check when you upgrade:
+    * A rule that pushed a crumb with no link and relied on it linking to the home page must pass the link: `trail.push( "Home", event.buildLink( "" ) )`. `trail.parent()` and aliases are not affected.
+    * Your own template, if it prints `<a href="#item.link#">` for every crumb, now prints `href=""` for a crumb with no link. Print that crumb as text.
+    * A template that compares a link with the app root must test for an empty link. `len( item.link ) && item.link != event.buildLink( "" )` works on 2.x and 3.x.
+* **The stock template encodes names and links.** `views/breadcrumbs/index.cfm` printed both as they were, so a name such as `R&D <Team>` lost `<Team>`, and a name holding markup ran as markup in every visitor's browser. Both now go through `encodeForHtml()`. A site that pushed markup in a name on purpose, such as an icon, will see it printed as text; use your own template, named with the `view` setting, for that. A plain name and link render exactly as before.
+
+### Added
+
+* **`breadcrumbs().renderSchema()`** returns the trail as a schema.org `BreadcrumbList` in a `<script type="application/ld+json">` tag, ready to print. **`breadcrumbs().schema()`** returns the same data as a struct with no `@context`, for a site that builds its own JSON-LD graph. Both take `eventName`, `breadcrumbs`, `baseUrl` and `pageUrl`. A crumb with no link has no `item`, a crumb with no name is skipped, every `item` is a full address, and a trail with no named crumbs gives an empty string or an empty struct. See "Structured Data" in the readme.
+* **`schemaBaseUrl`** setting, default `""`. Your site's public origin, used by `schema()` and `renderSchema()` when no `baseUrl` is passed. It is app-scoped: a module contribution that declares it gets the "this is app-scoped" warning.
+* The stock template prints a crumb with an empty or missing link as text, with no `<a>`, wherever it sits in the trail. It used to link every crumb but the last.
+
+* **`breadcrumbs().isSafeLink( link )`** tells whether a link is safe to print as a link: it is not empty, and it has no scheme other than `http` or `https`. The stock template now uses it, so a crumb whose link is `javascript:alert(1)` is printed as text. Encoding alone did not stop that link from running on a click. A crumb with a `mailto:` or `tel:` link is printed as text too. A path, a `//host` address, a `#fragment` and a full `http(s)` address are linked as before. Your own template is not covered unless it calls `isSafeLink()` itself.
+
+### Changed
+
+* `BreadcrumbTrail` no longer injects `coldbox:RequestService`. It was only used to fill in the empty link.
+
+### Changed
+
+* The release process now uses the [commandbox-release](https://github.com/homestar9/commandbox-release) CommandBox module instead of the build kit in `build/`. See `RELEASE.md`.
+
 ## [2.3.0] - 2026-08-25
 
 ### Changed

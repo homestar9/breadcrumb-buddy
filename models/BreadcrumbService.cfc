@@ -3,6 +3,7 @@ component
 {
     property name="settings" inject="coldbox:moduleSettings:breadcrumb-buddy";
     property name="registry" inject="BreadcrumbRegistry@breadcrumb-buddy";
+    property name="schemaBuilder" inject="BreadcrumbSchema@breadcrumb-buddy";
     property name="requestService" inject="coldbox:RequestService";
     property name="wirebox" inject="Wirebox";
     property name="renderer" inject="provider:coldbox:renderer";
@@ -174,6 +175,63 @@ component
                 "breadcrumbs": arguments.breadcrumbs
             }
         )
+    }
+
+    /**
+     * schema
+     * Returns the trail as a schema.org BreadcrumbList struct, for a site that builds its
+     * own JSON-LD graph. The struct has no `@context`, and it is EMPTY when the trail has
+     * no named crumbs. The rules live in BreadcrumbSchema.build().
+     *
+     * @eventName (string) The event name to generate breadcrumbs for. Defaults to the current event
+     * @breadcrumbs (array) Used in place of the generated trail [ { name: "", link: "" } ]
+     * @baseUrl (string) The site's public origin, e.g. "https://example.com". Defaults to the `schemaBaseUrl` setting
+     * @pageUrl (string) The page's own address, used for `@id`. Left out of the data when empty
+     */
+    struct function schema(
+        string eventName = requestService.getContext().getCurrentEvent(),
+        array breadcrumbs,
+        string baseUrl = settings.schemaBaseUrl,
+        string pageUrl = ""
+    ) {
+        return variables.schemaBuilder.build(
+            crumbs = isNull( arguments.breadcrumbs ) ? generate( arguments.eventName ) : arguments.breadcrumbs,
+            baseUrl = arguments.baseUrl,
+            pageUrl = arguments.pageUrl,
+            requestRoot = variables.requestService.getContext().buildLink( "" )
+        );
+    }
+
+    /**
+     * renderSchema
+     * Returns the trail as a `<script type="application/ld+json">` tag, ready to print, or
+     * an empty string when the trail has no named crumbs. Takes the same arguments as schema().
+     *
+     * @eventName (string) The event name to generate breadcrumbs for. Defaults to the current event
+     * @breadcrumbs (array) Used in place of the generated trail [ { name: "", link: "" } ]
+     * @baseUrl (string) The site's public origin, e.g. "https://example.com". Defaults to the `schemaBaseUrl` setting
+     * @pageUrl (string) The page's own address, used for `@id`. Left out of the data when empty
+     */
+    string function renderSchema(
+        string eventName = requestService.getContext().getCurrentEvent(),
+        array breadcrumbs,
+        string baseUrl = settings.schemaBaseUrl,
+        string pageUrl = ""
+    ) {
+        return variables.schemaBuilder.toScriptTag( schema( argumentCollection = arguments ) );
+    }
+
+    /**
+     * isSafeLink
+     * Whether a crumb's link is safe to print as a link: not empty, and with no scheme
+     * other than http or https. The stock template uses it, and your own template can too:
+     * `breadcrumbs().isSafeLink( item.link )`. The rule lives in BreadcrumbSchema.isSafeLink(),
+     * so the visible trail and the structured data cannot disagree.
+     *
+     * @link (string) The link to test
+     */
+    boolean function isSafeLink( required string link ) {
+        return variables.schemaBuilder.isSafeLink( arguments.link );
     }
 
     /**

@@ -8,7 +8,7 @@
     <nav aria-label="breadcrumb" class="host-override-crumbs">
         <ol>
             <cfloop array="#args.breadcrumbs#" item="item">
-                <li>#item.name#</li>
+                <li>#encodeForHtml( item.name )#</li>
             </cfloop>
         </ol>
     </nav>
