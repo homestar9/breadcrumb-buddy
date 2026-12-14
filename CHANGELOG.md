@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-13
+
 ### BREAKING
 
 * **A crumb pushed with no link now has an empty link.** `trail.push( "Name" )` and `trail.push( "Name", "" )` used to store the app's root address as the link, so nothing could tell "this crumb has no link" from "this crumb links to the home page". Templates and structured data had to guess by comparing each link with the app root, and a crumb that really linked home looked the same. The link is now stored exactly as given, and `len( crumb.link )` is the one test for it. What to check when you upgrade:
