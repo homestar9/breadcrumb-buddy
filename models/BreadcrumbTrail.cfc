@@ -8,7 +8,6 @@ component
 
     // DI
     property name="breadcrumbService" inject="BreadcrumbService@breadcrumb-buddy";
-    property name="requestService" inject="coldbox:RequestService";
 
     /**
      * init
@@ -24,18 +23,21 @@ component
      * push
      * Appends a crumb onto the breadcrumb trail
      *
+     * The link is stored exactly as given. An empty link means the crumb has no link (the
+     * current page, or a label that is not a page), and that is the one test for it:
+     * `len( crumb.link )`. Before 3.0 an empty link was replaced with the app's root
+     * address, which made such a crumb look like a link to the home page.
+     *
      * @name (string) The name of the crumb to add to the trail
-     * @link (string) The link to the crumb. If not provided, it will default to the root of the app
+     * @link (string) The link to the crumb. Leave it out for a crumb with no link
      */
     function push(
         required string name,
         string link = ""
     ) {
-
-        // otherwise just push the crumb onto the trail
         variables.crumbs.append( {
-            "name": name,
-            "link": len( link ) ? link : requestService.getContext().buildLink( "" )
+            "name": arguments.name,
+            "link": arguments.link
         } );
         return this;
     }

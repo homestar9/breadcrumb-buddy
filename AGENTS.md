@@ -71,9 +71,9 @@ is installed once per machine, not copied into the repo. Settings are in `releas
 the `box.json` `ignore` list decides what goes in the package. Release tags use a `v` prefix, so 2.3.0 is
 tagged `v2.3.0`.
 
-## Architecture (as of v2.1.0)
+## Architecture (as of v3.0.0)
 
-Breadcrumb-Buddy is a small module with four moving parts:
+Breadcrumb-Buddy is a small module with five moving parts:
 
 ```
 breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationHelper)
@@ -82,6 +82,9 @@ breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationH
             ├─ render( eventName, breadcrumbs, view, viewModule )
             │                                  — renders the trail; the template comes from
             │                                    the EVENT's module unless overridden here
+            ├─ schema( eventName, breadcrumbs, baseUrl, pageUrl ) / renderSchema( same )
+            │                                  — the trail as schema.org BreadcrumbList data:
+            │                                    a struct, or a ready-to-print JSON-LD tag
             ├─ register()/registerAlias()       — runtime rule registration passthroughs
             └─> BreadcrumbRegistry (models/BreadcrumbRegistry.cfc, singleton)
                     — aggregates rules/aliases from THREE tiers (precedence order):
@@ -97,11 +100,29 @@ breadcrumbs() mixin (helpers/Mixins.cfm, injected app-wide via this.applicationH
                       postModuleLoad/postModuleUnload
             └─> BreadcrumbTrail (models/BreadcrumbTrail.cfc, TRANSIENT — one per generate())
                     ├─ push( name, link )   — append ONE literal crumb (never resolves
-                    │                         aliases/events — deliberate design decision)
+                    │                         aliases/events — deliberate design decision).
+                    │                         The link is stored AS GIVEN; "" = no link
                     └─ parent( eventName )  — prepend another event's trail (re-enters
                                               generate(); a shared `visited` struct guards
                                               against cycles → BreadcrumbBuddy.CircularParentException)
+            └─> BreadcrumbSchema (models/BreadcrumbSchema.cfc, singleton)
+                    ├─ build( crumbs, baseUrl, pageUrl, requestRoot ) — crumbs → BreadcrumbList struct
+                    └─ toScriptTag( node )  — struct → <script type="application/ld+json">
+                    — never touches the request: the service passes in event.buildLink( "" )
+                      as requestRoot, so every URL rule can be tested with plain arguments
 ```
+
+**A crumb is `{ name, link }` and nothing else (v3.0.0, deliberate — do NOT "fix" back).**
+
+- An empty `link` means the crumb has no link, and `len( crumb.link )` is the ONLY test for it. Before 3.0
+  `push()` replaced an empty link with the app's root address, so "no link" and "links home" looked the
+  same and consumers (caffeineCMS) guessed by comparing links with the app root. Do not bring that default
+  back, and do not add a second key such as `hasLink`: two fields can disagree, and crumbs passed straight
+  to `render( breadcrumbs = [...] )` or `schema( breadcrumbs = [...] )` would not have it.
+- Names are PLAIN TEXT in the trail. Each output encodes for itself: the stock template with
+  `encodeForHtml()` (links too: BoxLang has no `encodeForHtmlAttribute()` without bx-esapi), the JSON-LD with `serializeJSON()` plus `<` written as
+  its `\u003c` escape (so a name holding `</script>` cannot close the tag). Never encode inside a rule or in `push()`.
+- `schemaBaseUrl` is app-scoped, like `throwOnError`.
 
 **Per-module settings (v2.1.0) — the invariant is: a module can never change what the APP does.**
 
@@ -153,6 +174,8 @@ Three things are deliberate:
 ### Gotchas to watch out for
 
 - **DI Availability:** When injecting a property with `inject="..."`, the property is not available in the `init()` method. If you need to perform setup that requires injected dependencies, use the `onDiComplete()` method instead, which is called by WireBox after injection is complete.
+- **`this.version` in `ModuleConfig.cfc` is not stamped by the release command.** `box release` only
+  changes `box.json`; 2.3.0 shipped with `this.version = "2.2.0"`. Update it by hand when the version changes.
 - **Adobe 2025 needs Java 17.** CommandBox ships with Java 11, and ColdFusion 2025 is compiled
   for Java 17. Without a matching JRE the server dies at startup with
   `UnsupportedClassVersionError ... class file version 61.0`, and the test runner just reports

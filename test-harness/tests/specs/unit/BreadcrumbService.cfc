@@ -294,6 +294,192 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
 
             } );
 
+            it( "keeps an empty link when a trail comes out of the per-request cache", function() {
+
+                var first  = model.generate( "sections.page" );
+                var second = model.generate( "sections.page" );
+
+                for ( var trail in [ first, second ] ) {
+                    expect( trail.len() ).toBe( 3 );
+                    expect( trail[ 2 ].link ).toBe( "" );
+                    expect( trail[ 3 ].link ).toBe( "" );
+                }
+            } );
+
+            it( "renders a crumb with no link as text", function() {
+
+                var doc = jSoup.parse( model.render( "sections.page" ) );
+                var items = doc.select( "ol.breadcrumb li.breadcrumb-item" );
+
+                expect( items ).toHaveLength( 3 );
+
+                // Home is linked, the section label in the middle is not, and neither is
+                // the current page
+                expect( items.get( 0 ).select( "a" ) ).toHaveLength( 1 );
+                expect( items.get( 1 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 1 ).text() ).toBe( "Section" );
+                expect( items.get( 1 ).hasClass( "active" ) ).toBeFalse();
+                expect( items.get( 2 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 2 ).hasClass( "active" ) ).toBeTrue();
+            } );
+
+            it( "renders a hand-built crumb with an empty or missing link as text", function() {
+
+                var doc = jSoup.parse( model.render( breadcrumbs = [
+                    { "name": "Home", "link": "/" },
+                    { "name": "Empty", "link": "" },
+                    { "name": "Missing" },
+                    { "name": "Current", "link": "/current" }
+                ] ) );
+                var items = doc.select( "ol.breadcrumb li.breadcrumb-item" );
+
+                expect( items.get( 0 ).select( "a" ).first().attr( "href" ) ).toBe( "/" );
+                expect( items.get( 1 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 2 ).select( "a" ) ).toHaveLength( 0 );
+                expect( items.get( 3 ).select( "a" ) ).toHaveLength( 0 );
+            } );
+
+            it( "prints a name holding markup as text", function() {
+
+                var name = "R&D <b>Team</b>";
+                var html = model.render( breadcrumbs = [
+                    { "name": name, "link": "/research" },
+                    { "name": name, "link": "" }
+                ] );
+                var doc = jSoup.parse( html );
+                var items = doc.select( "ol.breadcrumb li.breadcrumb-item" );
+
+                // the tags are visible as text and nothing was parsed as an element
+                expect( doc.select( "ol.breadcrumb b" ) ).toHaveLength( 0 );
+                expect( items.get( 0 ).text() ).toBe( name );
+                expect( items.get( 1 ).text() ).toBe( name );
+            } );
+
+            it( "does not let a link close its own href attribute", function() {
+
+                var link = '/x" onclick="alert(1)';
+                var doc = jSoup.parse( model.render( breadcrumbs = [
+                    { "name": "Home", "link": link },
+                    { "name": "Current", "link": "" }
+                ] ) );
+                var anchor = doc.select( "ol.breadcrumb a" ).first();
+
+                expect( anchor.hasAttr( "onclick" ) ).toBeFalse();
+                expect( anchor.attr( "href" ) ).toBe( link );
+            } );
+
+            it( "returns the trail as BreadcrumbList data", function() {
+
+                var context = controller.getRequestService().getContext();
+                context.setPrivateValue( "product", validData.product );
+
+                var node = model.schema( "products.show" );
+
+                expect( node[ "@type" ] ).toBe( "BreadcrumbList" );
+                expect( node.keyExists( "@context" ) ).toBeFalse();
+                expect( node.keyExists( "@id" ) ).toBeFalse();
+                expect( node.itemListElement ).toHaveLength( 3 );
+                expect( node.itemListElement[ 1 ].name ).toBe( "Home" );
+                expect( node.itemListElement[ 3 ].name ).toBe( validData.product.name );
+                expect( node.itemListElement[ 3 ].item ).toBe( context.buildLink( "products.#validData.product.slug#." ) );
+            } );
+
+            it( "defaults schema data to the current event", function() {
+
+                var node = model.schema();
+
+                expect( node.itemListElement ).toHaveLength( 1 );
+                expect( node.itemListElement[ 1 ].name ).toBe( "Home" );
+            } );
+
+            it( "leaves item out of the data for a crumb with no link", function() {
+
+                var node = model.schema( "sections.page" );
+
+                expect( node.itemListElement[ 1 ].keyExists( "item" ) ).toBeTrue();
+                expect( node.itemListElement[ 2 ].keyExists( "item" ) ).toBeFalse();
+                expect( node.itemListElement[ 3 ].keyExists( "item" ) ).toBeFalse();
+            } );
+
+            it( "rebuilds this site's links on a base address passed to schema()", function() {
+
+                var node = model.schema(
+                    eventName = "products.index",
+                    baseUrl = "https://example.com",
+                    pageUrl = "/products/"
+                );
+
+                expect( node[ "@id" ] ).toBe( "https://example.com/products/##breadcrumb" );
+                expect( left( node.itemListElement[ 1 ].item, 20 ) ).toBe( "https://example.com/" );
+                expect( left( node.itemListElement[ 2 ].item, 20 ) ).toBe( "https://example.com/" );
+            } );
+
+            it( "uses the schemaBaseUrl setting when no base address is passed", function() {
+
+                var settings = getInstance( dsl = "coldbox:moduleSettings:breadcrumb-buddy" );
+                settings.schemaBaseUrl = "https://configured.example";
+
+                try {
+                    var node = model.schema( "products.index" );
+                    expect( left( node.itemListElement[ 2 ].item, 27 ) ).toBe( "https://configured.example/" );
+                } finally {
+                    settings.schemaBaseUrl = "";
+                }
+            } );
+
+            it( "builds schema data from crumbs passed in place of the trail", function() {
+
+                var node = model.schema(
+                    breadcrumbs = [
+                        { "name": "Home", "link": "/" },
+                        { "name": "Something Special", "link": "" }
+                    ],
+                    baseUrl = "https://example.com"
+                );
+
+                expect( node.itemListElement ).toHaveLength( 2 );
+                expect( node.itemListElement[ 1 ].item ).toBe( "https://example.com/" );
+                expect( node.itemListElement[ 2 ].keyExists( "item" ) ).toBeFalse();
+            } );
+
+            it( "renders the trail as a JSON-LD script tag", function() {
+
+                var tag = model.renderSchema( eventName = "products.index", baseUrl = "https://example.com" );
+
+                expect( tag ).toInclude( '<script type="application/ld+json">' );
+                expect( tag ).toInclude( '"@context":"https:' );
+                expect( tag ).toInclude( '"@type":"BreadcrumbList"' );
+                expect( tag ).toInclude( '"name":"Products"' );
+            } );
+
+            it( "returns nothing from schema() and renderSchema() for an empty trail", function() {
+
+                // boom.index throws before it pushes anything
+                expect( model.schema( "boom.index" ) ).toBeEmpty();
+                expect( model.renderSchema( "boom.index" ) ).toBe( "" );
+                expect( model.renderSchema( breadcrumbs = [] ) ).toBe( "" );
+            } );
+
+            it( "runs a rule once when a page renders both the trail and its schema data", function() {
+
+                var counter = { runs: 0 };
+
+                try {
+                    model.register( "counted.both", function( trail, event, rc, prc ) {
+                        counter.runs++;
+                        trail.push( "Counted" );
+                    } );
+
+                    model.render( "counted.both" );
+                    model.schema( "counted.both" );
+                    model.renderSchema( "counted.both" );
+
+                    expect( counter.runs ).toBe( 1 );
+                } finally {
+                    getInstance( "BreadcrumbRegistry@breadcrumb-buddy" ).clearRuntime();
+                }
+            } );
+
 		} );
 	}
 

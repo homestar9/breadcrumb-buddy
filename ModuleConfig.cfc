@@ -10,7 +10,7 @@ component {
 	this.author 			= "Angry Sam Productions, Inc.";
 	this.webURL 			= "https://www.angrysam.com";
 	this.description 		= "Handles breadcrumb navigation for ColdBox apps";
-	this.version 			= "2.2.0";
+	this.version 			= "3.0.0";
 
 	// Model Namespace
 	this.modelNamespace		= "breadcrumb-buddy";
@@ -46,6 +46,11 @@ component {
             // asks for the same trail more than once (a visible bar plus a JSON-LD node),
             // and a rule's inputs do not change between the handler and the render.
             "cacheTrailsPerRequest": true,
+            // The site's public origin for structured data, e.g. "https://example.com".
+            // schema() and renderSchema() rebuild this site's links on it, so the data names
+            // one address whatever host served the request. Empty uses the request's own
+            // origin. It does not change the links in generate() or render().
+            "schemaBaseUrl": "",
             // Event-Based breadcrumb rules
             "events" = {
                 "main.index": function( trail, event, rc, prc ) {

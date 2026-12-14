@@ -41,6 +41,35 @@ component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
                 expect( trail[ 1 ].name ).toBe( validData.name );
             } );
 
+            it( "stores an empty link for a crumb pushed with no link", function() {
+
+                model.push( "No Link" )
+                    .push( "Empty Link", "" )
+                    .push( "Linked", "/linked" );
+
+                var trail = model.getCrumbs();
+
+                // An empty link is the one sign that a crumb has no link. It used to be
+                // replaced with the app's root address, which reads as a link to home.
+                expect( trail[ 1 ].link ).toBe( "" );
+                expect( trail[ 2 ].link ).toBe( "" );
+                expect( trail[ 3 ].link ).toBe( "/linked" );
+                expect( trail[ 1 ].keyList().listSort( "textnocase" ) ).toBe( "link,name" );
+            } );
+
+            it( "keeps an empty link on a crumb that comes through a parent", function() {
+
+                model.parent( "sections.page" );
+
+                var trail = model.getCrumbs();
+
+                expect( trail.len() ).toBe( 3 );
+                expect( len( trail[ 1 ].link ) ).toBeGT( 0 );
+                expect( trail[ 2 ].name ).toBe( "Section" );
+                expect( trail[ 2 ].link ).toBe( "" );
+                expect( trail[ 3 ].link ).toBe( "" );
+            } );
+
             it( "can prepend parents to the trail", function() {
                 
                 var context = controller.getRequestService().getContext();

@@ -19,7 +19,7 @@ component
 
     // Settings only the host app may set. A module that declares one of these gets a
     // message saying so, rather than the generic "unknown key" warning.
-    variables.APP_SCOPED_SETTINGS = [ "throwOnError", "modules", "maxParentDepth", "cacheTrailsPerRequest" ];
+    variables.APP_SCOPED_SETTINGS = [ "throwOnError", "modules", "maxParentDepth", "cacheTrailsPerRequest", "schemaBaseUrl" ];
 
     /**
      * init
