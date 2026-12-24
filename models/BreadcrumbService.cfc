@@ -9,12 +9,21 @@ component
     property name="renderer" inject="provider:coldbox:renderer";
     property name="logger" inject="logbox:logger:{this}";
 
+    // How long a request waits for another request to leave a closure rule (Adobe ColdFusion only)
+    variables.RULE_LOCK_SECONDS = 5;
 
     /**
      * init
      * Constructor
      */
     function init() {
+        // Adobe ColdFusion gives one call of a closure another call's arguments when two
+        // threads run the same closure object at the same moment (BCRUMB-5). A rule is one
+        // closure shared by every request, so executeRule() runs it one caller at a time
+        // there. Lucee and BoxLang keep each call's arguments apart and need no lock.
+        variables.lockClosureRules = server.keyExists( "coldfusion" )
+            && findNoCase( "ColdFusion", server.coldfusion.productName ) > 0;
+        variables.javaSystem = createObject( "java", "java.lang.System" );
         return this;
     }
 
@@ -261,9 +270,16 @@ component
 
     /**
      * executeRule
-     * Executes a matched rule closure. Errors are logged (never dumped to the
+     * Executes a matched rule. Errors are logged (never dumped to the
      * page); when the `throwOnError` setting is true they are rethrown so the
      * app's exception handling can surface them.
+     *
+     * On Adobe ColdFusion a closure rule runs inside a lock of its own, so two requests
+     * are never inside the same closure together (see init()). A rule that is a named
+     * function is called directly. Waiting longer than RULE_LOCK_SECONDS for the lock is
+     * an error like any other the rule throws. Locks are taken from child to parent, and
+     * a circular parent chain is stopped before its rule runs, so two requests cannot
+     * hold each other's locks.
      *
      * @match (struct) The matched rule entry: { rule, pattern, source }
      * @trail (BreadcrumbTrail) The trail being built
@@ -287,7 +303,18 @@ component
         }
 
         try {
-            rule( arguments.trail, arguments.context, arguments.rc, arguments.prc );
+            if ( variables.lockClosureRules && isClosure( rule ) ) {
+                // one lock per closure object: the same closure can sit under two event keys
+                lock
+                    name="breadcrumb-buddy.rule.#variables.javaSystem.identityHashCode( rule )#"
+                    type="exclusive"
+                    timeout=variables.RULE_LOCK_SECONDS
+                    throwOnTimeout=true {
+                    rule( arguments.trail, arguments.context, arguments.rc, arguments.prc );
+                }
+            } else {
+                rule( arguments.trail, arguments.context, arguments.rc, arguments.prc );
+            }
         } catch ( any e ) {
             variables.logger.error(
                 "Error in breadcrumb rule [#arguments.match.pattern#] (source: #arguments.match.source#) for event [#arguments.eventName#]: #e.message#",

@@ -159,6 +159,14 @@ Rules are closures in `settings.events`, keyed by event names (or regex patterns
 
 The beauty of using closures like this is that you are only limited by your own creativity. You can use any entity, structure, or logic to build your breadcrumb trail.
 
+A rule can also be a named function, such as a method of your config component. It takes the same four arguments:
+
+```js
+"posts.index": postsIndexCrumbs
+```
+
+**Adobe ColdFusion and closure rules.** A rule is created once and every request calls it. On Adobe ColdFusion, when two threads call the same closure at the same moment, one call can read the other's arguments, so two pages rendering together could show each other's breadcrumbs. Breadcrumb-Buddy therefore runs a closure rule one request at a time on Adobe ColdFusion (a lock per closure, and a request that waits more than 5 seconds logs an error). Keep slow work such as queries out of a closure rule: do it in the handler and read the result from `prc`. A named function is called without a lock. Lucee and BoxLang need no lock and get none.
+
 Example rule:
 
 ```cfc

@@ -15,6 +15,11 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
 		super.afterAll();
 	}
 
+	// a rule written as a named function, not a closure
+	function namedRule( trail, event, rc, prc ) {
+		arguments.trail.push( "Named Rule" );
+	}
+
 	/*********************************** BDD SUITES ***********************************/
 
 	function run(){
@@ -205,6 +210,88 @@ component extends="tests.resources.BaseIntegrationSpec" appMapping="root" {
                     } ).toThrow( "BreadcrumbBuddy.CircularParentException" );
                 } finally {
                     settings.throwOnError = false;
+                }
+            } );
+
+            // BCRUMB-5: on Adobe ColdFusion a closure that two threads call at the same
+            // moment gives one call the other's arguments. A rule is one closure shared by
+            // every request, so two pages rendering together swapped their breadcrumbs.
+            it( "gives each call its own trail and prc when several threads run one closure rule at once", function() {
+                makePublic( model, "executeRule" );
+
+                // Threads get a copy of their attributes, so the shared objects travel in
+                // the application scope: every thread must call the SAME closure.
+                var key = "bcrumb5_#createUUID()#";
+                application[ key ] = {
+                    "model": model,
+                    "wirebox": getWireBox(),
+                    "context": controller.getRequestService().getContext(),
+                    "match": {
+                        "rule": function( trail, event, rc, prc ) {
+                            // the pause makes the calls overlap
+                            sleep( 5 );
+                            trail.push( prc.name );
+                        },
+                        "pattern": "concurrent.rule",
+                        "source": "spec"
+                    }
+                };
+
+                var names = [];
+                try {
+                    for ( var t = 1; t <= 8; t++ ) {
+                        var threadName = "#key#_#t#";
+                        names.append( threadName );
+                        thread name=threadName action="run" key=key t=t {
+                            thread.wrong = 0;
+                            thread.thrown = "";
+                            try {
+                                var shared = application[ attributes.key ];
+                                for ( var i = 1; i <= 20; i++ ) {
+                                    var crumbName = "thread #attributes.t# call #i#";
+                                    var trail = shared.wirebox.getInstance( "BreadcrumbTrail@breadcrumb-buddy" );
+                                    shared.model.executeRule(
+                                        shared.match,
+                                        trail,
+                                        shared.context,
+                                        {},
+                                        { "name": crumbName },
+                                        "concurrent.rule"
+                                    );
+                                    var crumbs = trail.getCrumbs();
+                                    if ( crumbs.len() != 1 || crumbs[ 1 ].name != crumbName ) {
+                                        thread.wrong++;
+                                    }
+                                }
+                            } catch ( any e ) {
+                                thread.thrown = e.message;
+                            }
+                        }
+                    }
+                    thread action="join" name=names.toList() timeout=60000;
+                } finally {
+                    application.delete( key );
+                }
+
+                // An expectation inside a thread never reaches TestBox, so check here.
+                for ( var name in names ) {
+                    var result = cfthread[ name ];
+                    expect( result.status ).toBe( "COMPLETED", "#name# did not finish: #( result.keyExists( "error" ) ? result.error.message : "" )#" );
+                    expect( result.thrown ).toBe( "", "#name# threw" );
+                    expect( result.wrong ).toBe( 0, "#name# got another call's trail or prc" );
+                }
+            } );
+
+            it( "runs a rule that is a named function", function() {
+                try {
+                    model.register( "runtime.named", namedRule );
+
+                    var trail = model.generate( "runtime.named" );
+
+                    expect( trail.len() ).toBe( 1 );
+                    expect( trail[ 1 ].name ).toBe( "Named Rule" );
+                } finally {
+                    getInstance( "BreadcrumbRegistry@breadcrumb-buddy" ).clearRuntime();
                 }
             } );
 

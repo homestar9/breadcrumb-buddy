@@ -178,6 +178,7 @@ Three things are deliberate:
 ### Gotchas to watch out for
 
 - **DI Availability:** When injecting a property with `inject="..."`, the property is not available in the `init()` method. If you need to perform setup that requires injected dependencies, use the `onDiComplete()` method instead, which is called by WireBox after injection is complete.
+- **A stored closure is not thread-safe on Adobe ColdFusion (BCRUMB-5).** When two threads call the same closure object at the same moment, one call reads the other's arguments (checked on 2023 updates 21 and 27; named functions and component methods are fine). Rules are closures made once and called by every request, so `BreadcrumbService.executeRule()` runs a closure rule inside a lock named after the closure, on Adobe only. Never call a rule from anywhere else, and never store another closure that requests call without the same care. In a spec, threads get a copy of their attributes, so share objects through the `application` scope and assert after the join.
 - **`this.version` in `ModuleConfig.cfc` is not stamped by the release command.** `box release` only
   changes `box.json`; 2.3.0 shipped with `this.version = "2.2.0"`. Update it by hand when the version changes.
 - **Adobe 2025 needs Java 17.** CommandBox ships with Java 11, and ColdFusion 2025 is compiled

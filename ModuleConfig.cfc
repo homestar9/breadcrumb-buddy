@@ -10,7 +10,7 @@ component {
 	this.author 			= "Angry Sam Productions, Inc.";
 	this.webURL 			= "https://www.angrysam.com";
 	this.description 		= "Handles breadcrumb navigation for ColdBox apps";
-	this.version 			= "3.0.0";
+	this.version 			= "3.0.1";
 
 	// Model Namespace
 	this.modelNamespace		= "breadcrumb-buddy";
