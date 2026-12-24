@@ -9,12 +9,22 @@ component
     property name="renderer" inject="provider:coldbox:renderer";
     property name="logger" inject="logbox:logger:{this}";
 
+    // How long a request waits for its turn to run a rule (Adobe ColdFusion only)
+    variables.RULE_LOCK_SECONDS = 5;
 
     /**
      * init
      * Constructor
      */
     function init() {
+        // Adobe ColdFusion lets one call of a closure read another call's arguments when two
+        // requests are inside the same closure together (BCRUMB-5). Rules are closures shared
+        // by every request, so executeRule() runs them one request at a time there. Lucee and
+        // BoxLang keep each call's arguments apart and need no lock.
+        variables.lockRules = server.keyExists( "coldfusion" )
+            && findNoCase( "ColdFusion", server.coldfusion.productName ) > 0;
+        // named locks are shared by the whole server, so the name must be ours alone
+        variables.ruleLockName = "breadcrumb-buddy.rules.#createUUID()#";
         return this;
     }
 
@@ -261,9 +271,16 @@ component
 
     /**
      * executeRule
-     * Executes a matched rule closure. Errors are logged (never dumped to the
+     * Executes a matched rule. Errors are logged (never dumped to the
      * page); when the `throwOnError` setting is true they are rethrown so the
      * app's exception handling can surface them.
+     *
+     * On Adobe ColdFusion every rule runs inside one lock (see init()). It is one lock for
+     * all rules, not one per rule, for two reasons: rules may share a helper closure, which
+     * needs the same protection, and a rule keeps its lock while parent() runs the next one,
+     * so two requests climbing in opposite directions would block each other. A nested
+     * parent() call re-enters the lock its own request already holds. Waiting longer than
+     * RULE_LOCK_SECONDS is an error like any other the rule throws.
      *
      * @match (struct) The matched rule entry: { rule, pattern, source }
      * @trail (BreadcrumbTrail) The trail being built
@@ -287,7 +304,17 @@ component
         }
 
         try {
-            rule( arguments.trail, arguments.context, arguments.rc, arguments.prc );
+            if ( variables.lockRules ) {
+                lock
+                    name=variables.ruleLockName
+                    type="exclusive"
+                    timeout=variables.RULE_LOCK_SECONDS
+                    throwOnTimeout=true {
+                    rule( arguments.trail, arguments.context, arguments.rc, arguments.prc );
+                }
+            } else {
+                rule( arguments.trail, arguments.context, arguments.rc, arguments.prc );
+            }
         } catch ( any e ) {
             variables.logger.error(
                 "Error in breadcrumb rule [#arguments.match.pattern#] (source: #arguments.match.source#) for event [#arguments.eventName#]: #e.message#",

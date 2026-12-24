@@ -1,6 +1,15 @@
 component {
 
 	function configure(){
+
+		// A helper closure shared by two rules below. The pause keeps requests inside it
+		// together. `text` must stay unscoped: on Adobe ColdFusion `arguments.text` reads the
+		// right value even when calls overlap, so it would hide what the spec looks for.
+		var slowEcho = function( text ) {
+			sleep( 50 );
+			return text;
+		};
+
 		return {
             // Override view if desired
             "view" = "breadcrumbs/index",
@@ -171,6 +180,25 @@ component {
                 "diamond.right" = function( trail, event, rc, prc ) {
                     trail.parent( "home" )
                         .push( "Right" );
+                },
+
+                // Requested at the same moment by ConcurrentRequests.cfc. Two rules that call
+                // one helper closure: each request must get its own name back.
+                "probes.first" = function( trail, event, rc, prc ) {
+                    trail.push( slowEcho( prc.name ) );
+                },
+                "probes.second" = function( trail, event, rc, prc ) {
+                    trail.push( slowEcho( prc.name ) );
+                },
+                // Two rules that climb towards each other. The pause lets both requests start
+                // before either asks for its parent.
+                "probes.up" = function( trail, event, rc, prc ) {
+                    sleep( 250 );
+                    trail.parent( "probes.down" ).push( "Up" );
+                },
+                "probes.down" = function( trail, event, rc, prc ) {
+                    sleep( 250 );
+                    trail.parent( "probes.up" ).push( "Down" );
                 }
             },
             "aliases": {

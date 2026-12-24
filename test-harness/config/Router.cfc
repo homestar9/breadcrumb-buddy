@@ -13,6 +13,9 @@ component{
         route( "products/:slug" ).to( "products.show" );
         route( "products" ).to( "products.index" );
         
+        // Trails as JSON, for the concurrency specs
+        route( "probes/:rule" ).to( "probes.show" );
+
         // Pages
         route( "pages" ).to( "pages.index" );
         route( ":slug" ).to( "pages.show" );
