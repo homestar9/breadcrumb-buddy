@@ -9,7 +9,7 @@ component
     property name="renderer" inject="provider:coldbox:renderer";
     property name="logger" inject="logbox:logger:{this}";
 
-    // How long a request waits for another request to leave a closure rule (Adobe ColdFusion only)
+    // How long a request waits for its turn to run a rule (Adobe ColdFusion only)
     variables.RULE_LOCK_SECONDS = 5;
 
     /**
@@ -17,13 +17,14 @@ component
      * Constructor
      */
     function init() {
-        // Adobe ColdFusion gives one call of a closure another call's arguments when two
-        // threads run the same closure object at the same moment (BCRUMB-5). A rule is one
-        // closure shared by every request, so executeRule() runs it one caller at a time
-        // there. Lucee and BoxLang keep each call's arguments apart and need no lock.
-        variables.lockClosureRules = server.keyExists( "coldfusion" )
+        // Adobe ColdFusion lets one call of a closure read another call's arguments when two
+        // requests are inside the same closure together (BCRUMB-5). Rules are closures shared
+        // by every request, so executeRule() runs them one request at a time there. Lucee and
+        // BoxLang keep each call's arguments apart and need no lock.
+        variables.lockRules = server.keyExists( "coldfusion" )
             && findNoCase( "ColdFusion", server.coldfusion.productName ) > 0;
-        variables.javaSystem = createObject( "java", "java.lang.System" );
+        // named locks are shared by the whole server, so the name must be ours alone
+        variables.ruleLockName = "breadcrumb-buddy.rules.#createUUID()#";
         return this;
     }
 
@@ -274,12 +275,12 @@ component
      * page); when the `throwOnError` setting is true they are rethrown so the
      * app's exception handling can surface them.
      *
-     * On Adobe ColdFusion a closure rule runs inside a lock of its own, so two requests
-     * are never inside the same closure together (see init()). A rule that is a named
-     * function is called directly. Waiting longer than RULE_LOCK_SECONDS for the lock is
-     * an error like any other the rule throws. Locks are taken from child to parent, and
-     * a circular parent chain is stopped before its rule runs, so two requests cannot
-     * hold each other's locks.
+     * On Adobe ColdFusion every rule runs inside one lock (see init()). It is one lock for
+     * all rules, not one per rule, for two reasons: rules may share a helper closure, which
+     * needs the same protection, and a rule keeps its lock while parent() runs the next one,
+     * so two requests climbing in opposite directions would block each other. A nested
+     * parent() call re-enters the lock its own request already holds. Waiting longer than
+     * RULE_LOCK_SECONDS is an error like any other the rule throws.
      *
      * @match (struct) The matched rule entry: { rule, pattern, source }
      * @trail (BreadcrumbTrail) The trail being built
@@ -303,10 +304,9 @@ component
         }
 
         try {
-            if ( variables.lockClosureRules && isClosure( rule ) ) {
-                // one lock per closure object: the same closure can sit under two event keys
+            if ( variables.lockRules ) {
                 lock
-                    name="breadcrumb-buddy.rule.#variables.javaSystem.identityHashCode( rule )#"
+                    name=variables.ruleLockName
                     type="exclusive"
                     timeout=variables.RULE_LOCK_SECONDS
                     throwOnTimeout=true {

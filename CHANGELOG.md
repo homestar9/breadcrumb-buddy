@@ -11,11 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-* **Two pages rendered at the same moment could show each other's breadcrumbs on Adobe ColdFusion.** A rule is one closure that every request calls, and Adobe ColdFusion gives a call another call's arguments when two threads are inside the same closure together. A rule then pushed crumbs from another request's `prc`, onto another request's trail, or failed with "Variable TRAIL is undefined". On a site with event caching the wrong trail was cached and served to everyone. A closure rule now runs one request at a time on Adobe ColdFusion, with a lock per closure. A request that waits more than 5 seconds for the lock logs an error, as a failing rule does. Lucee and BoxLang were not affected and are not locked.
-
-### Added
-
-* The readme now says a rule can be a named function, which Adobe ColdFusion calls safely without a lock.
+* **Two pages rendered at the same moment could show each other's breadcrumbs on Adobe ColdFusion.** A rule is one closure that every request calls, and Adobe ColdFusion lets one call read another's arguments when two requests are inside the same closure together. A rule then pushed crumbs from another request's `prc`, onto another request's trail, or failed with "Variable TRAIL is undefined". On a site with event caching the wrong trail was cached and served to everyone. Rules now run one request at a time on Adobe ColdFusion, inside one lock per app, which also protects helper closures that rules share. A request that waits more than 5 seconds logs an error, as a failing rule does, and loses the crumbs of the rule it was waiting to run. Seen on Adobe ColdFusion 2023 and 2025. Lucee and BoxLang were not affected and are not locked.
 
 ## [3.0.0] - 2026-12-13
 
